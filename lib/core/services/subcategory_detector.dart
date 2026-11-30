@@ -90,6 +90,7 @@ class SubcategoryDetector {
       _Term('auth led', 3),
       _Term('auth light', 3),
       _Term('not authenticated', 3),
+      _Term('not registered', 2),
     ],
     'voip_issue': [
       _Term('voip', 3),

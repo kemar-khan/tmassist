@@ -414,4 +414,49 @@ void main() {
       expect(SubcategoryDetector.tiePriority.toSet().length, 12);
     });
   });
+
+  group('"not registered" (ONU authentication)', () {
+    test('ONU replaced, status not registered -> onu_auth_failure', () {
+      final r = run(
+        'Internet cannot connect after ONU replaced, status not registered',
+        'Network',
+      );
+      expect(r.subcategory, 'onu_auth_failure');
+      expect(r.matchedTerms, ['not registered']);
+    });
+
+    test('a home phone that is not registered stays voip_issue', () {
+      expect(
+        run('Home phone not registered, no dial tone', 'Software').subcategory,
+        'voip_issue',
+      );
+    });
+
+    test('a TV box that is not registered stays vlan_config', () {
+      expect(
+        run(
+          'TV box says device not registered, channels not loading',
+          'Software',
+        ).subcategory,
+        'vlan_config',
+      );
+    });
+
+    test('weak wifi stays wifi_issue', () {
+      expect(
+        run('Wifi is weak in the bedroom', 'Network').subcategory,
+        'wifi_issue',
+      );
+    });
+
+    test('weak wifi after an ONU replacement is unchanged', () {
+      // The same answer as before "not registered" was added: the word "ONU"
+      // alone points to ont_failure. A replacement is not an authentication
+      // fault.
+      final r = run('After ONU replaced the wifi is weak', 'Network');
+      expect(r.subcategory, 'ont_failure');
+      expect(r.confidence, 'medium');
+      expect(r.score, 2);
+    });
+  });
 }
