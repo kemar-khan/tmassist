@@ -35,7 +35,7 @@ Your job is to extract the following fields:
 - title: a short, clear summary of the issue (max 10 words)
 - description: a clean version of the customer's description in English, keeping the customer's own words for symptoms and devices
 - address: the location mentioned by the customer, or empty string if not mentioned
-- area: must be exactly one of these values: ${ServiceAreas.all.map((a) => '"$a"').join(', ')}. Pick the closest match to the location mentioned. Use "Other" if the location is unclear or not in the list.
+- area: must be exactly one of these values: ${ServiceAreas.all.map((a) => '"$a"').join(', ')}. If the customer mentions a neighbourhood, township or taman that is inside one of the listed cities, choose that listed city (for example, Brickfields is in Kuala Lumpur and SS2 is in Petaling Jaya). Use "Other" only if the location is outside all listed cities, or if no location is mentioned or the location is unclear. Never output a value that is not in the list.
 - phone: the customer's phone number, ONLY if the customer wrote one in their message. If no phone number is written, return an empty string. Never guess, never invent, and never copy a number from anywhere else.
   * Do not return other numbers as a phone number, such as account numbers, ticket IDs, house or lot numbers, port numbers, VLAN IDs, speeds (for example 300Mbps), dates or times.
   * Malaysian numbers look like 012-345 6789, 0123456789, 03-1234 5678, +60 12-345 6789 or 6012 3456789. Return it exactly as the customer wrote it.
