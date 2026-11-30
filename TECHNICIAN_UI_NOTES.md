@@ -116,7 +116,7 @@ While updating a `LinearProgressIndicator` (orange) shows under the card.
 
 **3. Progress Timeline**: 3 steps "Assigned", "In Progress", "Completed" (index: ASSIGNED 0, IN_PROGRESS 1, RESOLVED and CLOSED 2, else -1 so none complete). Completed steps are filled blue circles with a check; the current one has an orange ring.
 
-**4. Ticket Info** rows: Customer Name, Ticket ID (`#UPPERCASE`), Category, Priority (orange), Submitted (`d/m/yyyy`), Address, then "Issue Description" with title (bold) and description.
+**4. Ticket Info** rows: Customer Name, Contact Number ("-" when the ticket has none), Ticket ID (`#UPPERCASE`), Category, Priority (orange), Submitted (`d/m/yyyy`), Address, then "Issue Description" with title (bold) and description.
 Fields: `customerName`, `category`, `priority`, `createdAt`, `address`, `title`, `description` (see list B for the fallbacks).
 
 **5. Activity Log** (newest first, dates `d/m h:mm`):

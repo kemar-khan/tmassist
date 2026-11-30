@@ -246,6 +246,7 @@ class _SupervisorTicketDetailScreenState
                   ? '-'
                   : (data['area'] ?? '').toString().trim(),
               customerName: (data['customerName'] ?? '-').toString(),
+              contactNumber: (data['contactNumber'] ?? '').toString().trim(),
               technicianName: (data['technicianName'] ?? '').toString(),
               technicianId: (data['technicianId'] ?? '').toString(),
               assignmentType: (data['assignmentType'] ?? '').toString(),
@@ -293,6 +294,9 @@ class SupervisorTicketDetailView extends StatelessWidget {
   /// The ticket's area, or "-" when it has none.
   final String area;
   final String customerName;
+
+  /// The number given with the ticket; "-" is shown when it is empty.
+  final String contactNumber;
   final String technicianName;
   final String technicianId;
 
@@ -331,6 +335,7 @@ class SupervisorTicketDetailView extends StatelessWidget {
     required this.address,
     this.area = '-',
     required this.customerName,
+    this.contactNumber = '-',
     required this.technicianName,
     required this.technicianId,
     required this.assignmentType,
@@ -520,6 +525,11 @@ class SupervisorTicketDetailView extends StatelessWidget {
           InfoRow(
             label: 'Customer Name',
             value: customerName,
+            showDivider: true,
+          ),
+          InfoRow(
+            label: 'Contact Number',
+            value: contactNumber.trim().isEmpty ? '-' : contactNumber.trim(),
             showDivider: true,
           ),
           InfoRow(

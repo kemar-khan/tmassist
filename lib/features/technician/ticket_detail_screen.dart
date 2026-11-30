@@ -155,6 +155,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               ? '-'
               : (data['area'] ?? '').toString().trim(),
           customerName: (data['customerName'] ?? '').toString(),
+          contactNumber: (data['contactNumber'] ?? '').toString().trim(),
           attachmentUrl: (data['attachmentUrl'] ?? '').toString(),
           createdAt: time(data['createdAt']),
           updatedAt: time(data['updatedAt']),
@@ -203,6 +204,9 @@ class TechJobDetailView extends StatelessWidget {
   /// The ticket's area, or "-" when it has none.
   final String area;
   final String customerName;
+
+  /// The number given with the ticket; "-" is shown when it is empty.
+  final String contactNumber;
   final String attachmentUrl;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -235,6 +239,7 @@ class TechJobDetailView extends StatelessWidget {
     required this.address,
     this.area = '-',
     required this.customerName,
+    this.contactNumber = '-',
     required this.attachmentUrl,
     required this.createdAt,
     required this.updatedAt,
@@ -548,6 +553,11 @@ class TechJobDetailView extends StatelessWidget {
     final rows = <Widget>[
       if (customerName.isNotEmpty)
         InfoRow(label: 'Customer Name', value: customerName, showDivider: true),
+      InfoRow(
+        label: 'Contact Number',
+        value: contactNumber.trim().isEmpty ? '-' : contactNumber.trim(),
+        showDivider: true,
+      ),
       InfoRow(
         label: 'Ticket ID',
         value: '#${ticketId.toUpperCase()}',
