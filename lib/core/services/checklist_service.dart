@@ -112,7 +112,7 @@ Safety Notes:
 - Never look into a fibre end-face or active light source
 - Follow ladder (1:4 ratio) and full body harness rules when working on pole-mounted DPs
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'onu_auth_failure':
@@ -134,13 +134,13 @@ Field Procedures:
 3. Check that the ONU brand matches the OLT
 4. Reconfigure the ONU authentication password as given in the work order
 5. Reboot the ONU, then confirm AUTH and LINK are stable
-6. If LINK and AUTH are on but there is still no service, call the field technical centre to check the service VLAN on the ONU and OLT
+6. If LINK and AUTH are on but there is still no service, call the FTC to check the service VLAN on the ONU and OLT
 
 Safety Notes:
 - Do not share the authentication password outside TM systems
 - Use the credentials in the TM work instruction
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'wifi_issue':
@@ -173,7 +173,7 @@ Safety Notes:
 - Inform customer before changing WiFi SSID or password
 - Always back up router config before making changes
 
-Source: General field practice, discussed with the TM R&D collaborator; not from the TM training deck
+Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
 ''';
 
       case 'speed_degradation':
@@ -194,7 +194,7 @@ Common Causes:
 
 Required Tools:
 - Laptop with LAN cable
-- TM Internet Experience Measurement Tool (verify.tm.net.my) or a speed test
+- TM speed test tool, ideally over a wired connection
 - Optical power meter, fibre inspection scope and cleaning kit
 
 Field Procedures:
@@ -211,7 +211,7 @@ Safety Notes:
 - Never look into a fibre end-face
 - Record test results with time for escalation
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency, throughput and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency, throughput and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'intermittent':
@@ -243,7 +243,7 @@ Safety Notes:
 - Never look into a fibre end-face
 - Note the exact times of each disconnection
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       // HARDWARE SUBCATEGORIES
@@ -267,14 +267,14 @@ Field Procedures:
 3. Replace the power adapter, then the power port, then the ONU if it still has no power
 4. If power is on and LINK is off, check the fibre and the internal wiring
 5. If LINK is on and AUTH is off, reconfigure the ONU authentication password and check that the ONU brand matches the OLT
-6. If LINK and AUTH are on but there is no service, call the field technical centre to check the service VLAN
+6. If LINK and AUTH are on but there is no service, call the FTC to check the service VLAN
 7. After any ONU replacement, configure the authentication password and confirm all services (internet, voice, IPTV)
 
 Safety Notes:
 - Switch off the ONU before disconnecting the fibre
 - Do not open the ONU casing (general practice)
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'router_failure':
@@ -308,7 +308,7 @@ Safety Notes:
 - Inform customer before factory reset — all custom settings will be lost
 - Document original configuration before making changes
 
-Source: General field practice, discussed with the TM R&D collaborator; not from the TM training deck
+Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
 ''';
 
       case 'cable_damage':
@@ -343,7 +343,7 @@ Safety Notes:
 - Never look into a fibre end-face or active light source
 - Switch off the ONU before cleaning or swapping fibre
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       // SOFTWARE SUBCATEGORIES
@@ -376,7 +376,7 @@ Safety Notes:
 - Never share customer PPPoE credentials outside TM systems
 - Confirm with customer before resetting any credentials
 
-Source: Current TM field workflow (technician portal, NOC, RADIUS check) as described by the TM R&D collaborator; general practice for the remaining steps
+Source: Current TM field workflow (technician portal, NOC, RADIUS check) as described by the TM R&D collaborator; general practice for the remaining steps; reviewed by a TM collaborator, 30 November 2026
 ''';
 
       case 'vlan_config':
@@ -402,13 +402,13 @@ Field Procedures:
 5. For IPTV, confirm the STB is connected to PG LAN4
 6. For voice, confirm the phone is on ONU TEL1 or TEL2 and the VOIP LED is white
 7. Reboot in order: ONU, then PG, then STB (general practice)
-8. If LINK and AUTH are on but there is still no service, call the field technical centre to check the service VLAN on the ONU and OLT
+8. If LINK and AUTH are on but there is still no service, call the FTC to check the service VLAN on the ONU and OLT
 
 Safety Notes:
 - Changing VLAN settings causes a brief outage, so inform the customer first
 - Record the original settings before changing them
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'voip_issue':
@@ -435,7 +435,7 @@ Field Procedures:
 Safety Notes:
 - Inform the customer before rebooting the ONU, as internet drops briefly
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice.
+Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
       case 'dns_issue':
@@ -466,7 +466,7 @@ Field Procedures:
 Safety Notes:
 - Note the original DNS addresses before any test and restore them afterwards
 
-Source: General field practice, not from the TM training deck
+Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
 ''';
 
       // DEFAULT / OTHER
@@ -494,13 +494,13 @@ Field Procedures:
 5. If it is a fault, inspect all physical connections from the entry point to all customer equipment, and check the ONU and gateway LED status
 6. Isolate whether the fault is on TM infrastructure or on the customer's own equipment
 7. Apply the fix and verify that service is fully restored
-8. If the cause cannot be determined, document all findings on the TM work order and call the field technical centre, or escalate to the supervisor
+8. If the cause cannot be determined, document all findings on the TM work order and call the FTC, or escalate to the supervisor
 
 Safety Notes:
 - Follow TM field safety guidelines at all times
 - Do not access street cabinets without proper authorisation
 
-Source: General field practice
+Source: General field practice; non-fault guidance reviewed by a TM collaborator, 30 November 2026
 ''';
     }
   }
