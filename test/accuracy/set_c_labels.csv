@@ -1,0 +1,13 @@
+id,ticket,language,expected_category,expected_subcategory,also_acceptable,expected_phone
+C1,"After the technician swapped our ONU he said it must register back to the system, but the internet is still down.",EN,Network,onu_auth_failure,,
+C2,"tukar ONU baru semalam, technician cakap kena register balik, sampai sekarang tak boleh guna internet",BM,Network,onu_auth_failure,,
+C3,"New fibre terminal was fitted this morning and we were told it will register back within a day, but still nothing works.",EN,Network,onu_auth_failure,,
+C4,"My own router is broken, the wifi has disappeared and none of the LAN sockets work.",EN,Hardware,router_failure,,
+C5,"router kat rumah dah rosak, port LAN langsung tak boleh guna",BM,Hardware,router_failure,,
+C6,"ONU has no power since last night, no lights at all.",EN,Hardware,ont_failure,,
+C7,The cable to my router was cut by a falling branch after the storm.,EN,Hardware,cable_damage,fiber_loss,
+C8,Wifi is weak in my study room but fine downstairs.,EN,Network,wifi_issue,,
+C9,I want to register back my old Unifi account under a new name.,EN,Other,general,,
+C10,"pakej baru saya belum activated lagi, bila boleh guna?",BM,Other,general,,
+C11,No dial tone on the home phone since this morning.,EN,Software,voip_issue,,
+C12,"website tak boleh buka, DNS error, tapi WhatsApp okay",BM,Software,dns_issue,,
