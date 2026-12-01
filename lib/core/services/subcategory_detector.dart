@@ -91,6 +91,9 @@ class SubcategoryDetector {
       _Term('auth light', 3),
       _Term('not authenticated', 3),
       _Term('not registered', 2),
+      _Term('register back', 2),
+      // Malay
+      _Term('register balik', 2),
     ],
     'voip_issue': [
       _Term('voip', 3),
@@ -252,6 +255,7 @@ class SubcategoryDetector {
       _Term('admin page', 2),
       _Term('lan', 1),
       _Term('cannot access', 1),
+      _Term('router is broken', 2, wholeWord: true),
     ],
     'wifi_issue': [
       _Term('weak signal', 2),

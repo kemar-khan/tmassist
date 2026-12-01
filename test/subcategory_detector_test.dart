@@ -415,6 +415,36 @@ void main() {
     });
   });
 
+  group('"register back" and "router is broken"', () {
+    test('ONU changed, "register back" -> onu_auth_failure', () {
+      final r = run(
+        'After the technician changed the ONU he said it must register back, '
+            'internet still down',
+        'Network',
+      );
+      expect(r.subcategory, 'onu_auth_failure');
+      expect(r.matchedTerms, ['register back']);
+    });
+
+    test('Malay "register balik" -> onu_auth_failure', () {
+      final r = run(
+        'tukar ONU, kena register balik, tak boleh guna internet',
+        'Network',
+      );
+      expect(r.subcategory, 'onu_auth_failure');
+      expect(r.matchedTerms, ['register balik']);
+    });
+
+    test('"router is broken" with dead LAN ports -> router_failure', () {
+      final r = run(
+        'My router is broken and both LAN ports do not work',
+        'Hardware',
+      );
+      expect(r.subcategory, 'router_failure');
+      expect(r.matchedTerms, contains('router is broken'));
+    });
+  });
+
   group('"not registered" (ONU authentication)', () {
     test('ONU replaced, status not registered -> onu_auth_failure', () {
       final r = run(
