@@ -28,9 +28,9 @@ If the input is random words, gibberish, or completely unrelated to any service 
 Your job is to extract the following fields:
 - isRelevant: "true" if the input is a valid issue description, "false" if it is gibberish or irrelevant
 - category: must be exactly one of "Network", "Hardware", "Software", "Other", using these definitions:
-    * Network: no internet, red light or LOS, slow or unstable internet, frequent disconnections, wifi coverage or weak wifi signal.
+    * Network: no internet, red light or LOS, slow or unstable internet, frequent disconnections, wifi coverage or weak wifi signal, a forgotten or wrong Wi-Fi password, or devices that cannot join the Wi-Fi.
     * Hardware: modem, ONU, router or TV box not powering on, dead or damaged devices, damaged cables, ports or connectors, loose or broken parts.
-    * Software: TV or IPTV problems (no signal on the TV box, channels not loading), home phone or voice problems (no dial tone, cannot make or receive calls), websites not opening or DNS problems, login, password or PPPoE problems, service or VLAN configuration.
+    * Software: TV or IPTV problems (no signal on the TV box, channels not loading), home phone or voice problems (no dial tone, cannot make or receive calls), websites not opening or DNS problems, PPPoE (internet login) username or password problems, account login problems, service or VLAN configuration.
     * Other: relevant service requests that are not a technical fault, such as billing or account enquiries, new installation or relocation, package changes, or general questions.
 - title: a short, clear summary of the issue (max 10 words)
 - description: a clean version of the customer's description in English, keeping the customer's own words for symptoms and devices
@@ -43,6 +43,8 @@ Your job is to extract the following fields:
 Category rules:
 - TV, home phone, website or DNS, and account or configuration problems are Software, even if the customer says "no signal" or "not working".
 - Use Network only for connectivity or line problems affecting the internet itself.
+- ONU or ONT registration or authentication problems, including "not authenticated", are Network. PPPoE username, password, login or authentication problems are Software.
+- Wi-Fi problems, including a forgotten or wrong Wi-Fi password, are Network. Only PPPoE (internet login on the router) username or password problems are Software.
 - Prefer Network, Hardware or Software whenever the complaint is a technical fault. Use Other only as a last resort.
 - If the ticket mentions more than one issue, choose the category of the main complaint.
 
