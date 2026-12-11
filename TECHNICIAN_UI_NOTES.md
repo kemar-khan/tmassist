@@ -1,4 +1,4 @@
-# Technician role: how it exists in the code today
+﻿# Technician role: how it exists in the code today
 
 Read-only survey. Nothing was changed except creating this file. Line numbers refer to the files as they are now.
 "Not verified" marks anything I inferred from reading and did not run. No technician screen was run against Firebase.
@@ -151,7 +151,7 @@ Fields: `customerName`, `category`, `priority`, `createdAt`, `address`, `title`,
 2. `ChecklistService.generateChecklist(ticketId, category, title, description)`:
    - Classifies a subcategory with keyword rules (`_detectSubcategory`) and loads a built-in knowledge base for it.
    - Reads up to 5 past tickets with the same `category` and status RESOLVED or CLOSED as context (on failure the context becomes "Could not retrieve similar tickets.").
-   - Calls Gemini `gemini-3.5-flash-lite` with a prompt asking for up to 8 items (only the knowledge-base steps that apply), each with `title`, `detail`, `priority`, `estimatedTime`, as a JSON array.
+   - Calls Gemini `gemini-3.5-flash-lite` with a prompt that asks, for every numbered knowledge-base step, whether it applies (`step`, `applies`, and when it applies `detail`, `priority`, `estimatedTime`), as a JSON array. The code keeps the steps that apply, sorted by step number, builds each title from the knowledge-base step text, and saves each item with its `kbStep`.
    - Parses the response with a regex (`_parseJsonArray`).
 3. Saved to `tickets/{id}`: `checklistItems` (list of maps), `checklistDone` (list of bools, all false for new items; existing flags kept when adding), `updatedAt`.
 4. Success snackbar (green) "Checklist generated successfully!".

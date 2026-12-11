@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart'; // kDebugMode, debugPrint
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '/config/app_constants.dart';
@@ -31,7 +31,12 @@ class ChecklistService {
     _model = GenerativeModel(
       model: geminiModel,
       apiKey: AppConstants.geminiApiKey,
-      generationConfig: GenerationConfig(responseMimeType: 'application/json'),
+      generationConfig: GenerationConfig(
+        responseMimeType: 'application/json',
+        // Cuts off a runaway (repeating) response; it then fails to parse and
+        // the no-AI fallback checklist is used.
+        maxOutputTokens: 2048,
+      ),
     );
   }
 
@@ -51,7 +56,7 @@ class ChecklistService {
 
   /// The no-AI checklist for [subcategory]: one item per numbered Field
   /// Procedure of its knowledge-base entry (see [fallbackChecklistFromKb]).
-  static List<Map<String, String>> fallbackChecklistFor(String subcategory) =>
+  static List<Map<String, Object>> fallbackChecklistFor(String subcategory) =>
       fallbackChecklistFromKb(_getKnowledgeBase(subcategory));
 
   /// The keyword detector's result of the latest [generateChecklist] call
@@ -288,7 +293,7 @@ Field Procedures:
 
 Safety Notes:
 - Switch off the ONU before disconnecting the fibre
-- Do not open the ONU casing (general practice)
+- Do not open the ONU casing
 
 Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
@@ -626,7 +631,7 @@ Source: General field practice; non-fault guidance reviewed by a TM collaborator
   }
 
   // --- Generate Checklist ---
-  Future<List<Map<String, String>>> generateChecklist({
+  Future<List<Map<String, Object>>> generateChecklist({
     required String ticketId,
     required String category,
     required String title,
@@ -684,6 +689,8 @@ Source: General field practice; non-fault guidance reviewed by a TM collaborator
               '$similarTickets\n';
 
     // Step 6: Construct prompt
+    final kbSteps = fieldProceduresFromKb(knowledgeBase);
+    final stepCount = kbSteps.length;
     final prompt =
         '''
 You are an AI assistant for TM (Telekom Malaysia) field technicians.
@@ -701,39 +708,43 @@ Customer Description: $description
 
 
 === YOUR TASK ===
-Generate a checklist tailored specifically to THIS ticket.
+The knowledge base's Field Procedures are numbered 1 to $stepCount. Go through every one of them, in order, and decide for each whether it applies to THIS ticket. The app builds the checklist from your answers.
 Use the knowledge base for correct TM procedures, tools, and acceptable value ranges.
 If past cases are given, use them only to add detail. They must never add steps, tools, systems or values that are not in the knowledge base. If a past case conflicts with the knowledge base, follow the knowledge base.
 
-Each checklist item must have:
-- title: short action step (max 8 words)
-- detail: specific instruction relevant to this exact ticket (1-2 sentences, mention specific TM tools, settings, or values where applicable)
-- priority: exactly one of "High", "Medium", or "Low"
-- estimatedTime: realistic time like "5 mins", "10 mins", "15 mins", "30 mins"
+Return a JSON array with exactly one object per knowledge-base step, for steps 1 to $stepCount, in order. Each object has:
+- step: the step number from the knowledge base
+- applies: true or false
+- detail: specific instruction relevant to this exact ticket (1-2 short sentences, max 40 words, mention specific TM tools, settings, or values where applicable). Only if applies is true
+- priority: exactly one of "High", "Medium", or "Low". Only if applies is true
+- estimatedTime: realistic time like "5 mins", "10 mins", "15 mins", "30 mins". Only if applies is true
 
 Rules:
-- Generate up to 8 checklist items. Include only knowledge-base Field Procedures that apply to this ticket, in their knowledge-base order. Do not add, repeat or invent steps to reach a number; a short, focused checklist is correct when only a few steps apply.
-- Keep the items in the order of the knowledge base's Field Procedures. Assign priority so it never rises down the list (all High items first, then Medium, then Low); physical and link checks come before any configuration change.
+- A step applies if it could be needed while resolving THIS ticket, including conditional follow-up steps that the likely fix would trigger (for example, a step that applies 'after any ONU replacement' when the ONU may need replacing). A step does not apply only if it clearly cannot apply to this ticket. A short checklist is correct when only a few steps apply.
+- Do not merge steps, repeat steps, or add steps that are not in the knowledge base. Use only the step numbers 1 to $stepCount.
+- Assign priority so it never rises down the list (all High items first, then Medium, then Low); physical and link checks come before any configuration change.
 - Use abbreviations exactly as written in the knowledge base (ONU, PG, STB and so on). Do not expand them or invent new abbreviations.
 - High = directly targets most likely root cause for this specific issue type
 - Medium = important verification or diagnostic step
 - Low = good practice check, less likely root cause
 - Reference specific TM values only when they appear in the knowledge base above (e.g. VLAN 400/500/600, ONU sensitivity -28 dBm, throughput at least 90% of plan). Do not invent values.
-- Do NOT generate generic steps that could apply to any IT issue
-- Every checklist item must be based on a procedure in the knowledge base. Do not add steps from outside it.
-- Follow the order of the knowledge base's Field Procedures (physical and link checks before any configuration change). Skip only steps that do not apply to this ticket.
-- If the knowledge base has Safety Notes, include each relevant note in the detail of the step it applies to (for example the step that changes settings), or as a final item.
+- Details must only use tools and values from the knowledge base. Do NOT generate generic steps that could apply to any IT issue.
+- If the knowledge base has Safety Notes, include each relevant note in the detail of the step it applies to (for example the step that changes settings).
 
 Respond ONLY with a valid JSON array. No explanation, no markdown, no preamble.
 [
   {
-    "title": "Example action step here",
+    "step": 1,
+    "applies": true,
     "detail": "Specific instruction referencing this ticket and TM procedures.",
     "priority": "High",
     "estimatedTime": "10 mins"
+  },
+  {
+    "step": 2,
+    "applies": false
   }
-]
-''';
+]''';
 
     try {
       // TEMP-DEBUG [CHECKLIST] start
@@ -767,8 +778,8 @@ Respond ONLY with a valid JSON array. No explanation, no markdown, no preamble.
       _dbg('[CHECKLIST] <<< END RESPONSE');
       // TEMP-DEBUG [CHECKLIST] end
 
-      // jsonDecode first, the old regex reader as the backup.
-      final items = parseChecklistResponse(responseText);
+      // The code builds the checklist from Gemini's per-step answers.
+      final items = buildChecklistFromStepEvaluations(responseText, kbSteps);
 
       // TEMP-DEBUG [CHECKLIST] start
       _dbg('[CHECKLIST] parsed ${items.length} item(s)');

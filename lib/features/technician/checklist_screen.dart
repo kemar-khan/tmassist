@@ -47,11 +47,11 @@ const ChecklistMessage checklistFailed = (
 /// the current checklist. A first-time run saves the fallback too.
 Future<ChecklistMessage> runChecklistGeneration({
   required bool hasExisting,
-  required Future<List<Map<String, String>>> Function() generate,
+  required Future<List<Map<String, Object>>> Function() generate,
   required bool Function() usedFallback,
-  required Future<void> Function(List<Map<String, String>> items) save,
+  required Future<void> Function(List<Map<String, Object>> items) save,
 }) async {
-  final List<Map<String, String>> items;
+  final List<Map<String, Object>> items;
   try {
     items = await generate();
   } on TimeoutException {
@@ -212,7 +212,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
 
   /// Saves a new checklist in place of the old one, with every item unticked.
   Future<void> _saveChecklist(
-    List<Map<String, String>> items,
+    List<Map<String, Object>> items,
     ChecklistService service,
   ) async {
     final donelist = List.filled(items.length, false);
@@ -540,15 +540,12 @@ class ChecklistView extends StatelessWidget {
                   why: why,
                 ),
                 const SizedBox(height: AppSpacing.s4),
-                if (fromKnowledgeBase) ...[
-                  const _NoteStrip(
-                    text:
-                        'Generated from the TM knowledge base (AI unavailable)',
-                  ),
-                  const SizedBox(height: AppSpacing.s4),
-                ],
                 if (safetyNotes.isNotEmpty) ...[
                   _SafetyNotesBox(notes: safetyNotes),
+                  const SizedBox(height: AppSpacing.s4),
+                ],
+                if (fromKnowledgeBase) ...[
+                  const _AiUnavailableBanner(),
                   const SizedBox(height: AppSpacing.s4),
                 ],
               ],
@@ -1204,31 +1201,46 @@ class _Confidence extends StatelessWidget {
   }
 }
 
-/// A blue note strip, used for the "AI unavailable" note.
-class _NoteStrip extends StatelessWidget {
-  final String text;
-
-  const _NoteStrip({required this.text});
+/// A warning banner for a checklist built from the knowledge base because
+/// the AI was unavailable.
+class _AiUnavailableBanner extends StatelessWidget {
+  const _AiUnavailableBanner();
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      key: const ValueKey('ai-unavailable-banner'),
       padding: const EdgeInsets.all(AppSpacing.s3),
       decoration: BoxDecoration(
-        color: AppColors.primaryTint,
+        color: AppColors.newBg,
         borderRadius: AppRadius.brMd,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const ExcludeSemantics(
-            child: Icon(Icons.info_outline, size: 20, color: AppColors.primary),
+            child: Icon(
+              Icons.warning_amber_rounded,
+              size: 20,
+              color: AppColors.accentStrong,
+            ),
           ),
           const SizedBox(width: AppSpacing.s3),
           Expanded(
-            child: Text(
-              text,
-              style: AppText.body.copyWith(color: AppColors.ink),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'AI checklist unavailable',
+                  style: AppText.bodyStrong.copyWith(color: AppColors.newFg),
+                ),
+                const SizedBox(height: AppSpacing.s1),
+                Text(
+                  'Showing the standard TM steps for this issue type. '
+                  'Tap Regenerate to try the AI again.',
+                  style: AppText.body.copyWith(color: AppColors.newFg),
+                ),
+              ],
             ),
           ),
         ],

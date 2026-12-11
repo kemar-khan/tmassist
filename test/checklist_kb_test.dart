@@ -80,16 +80,26 @@ void main() {
       );
     });
 
-    test('priority by position, detail exact, time 5 mins, max 8', () {
+    test('priority by position, detail exact, time 5 mins, max 9', () {
       final kb = [
         'Field Procedures:',
         for (var i = 1; i <= 10; i++) '$i. Step number $i here',
       ].join('\n');
       final items = fallbackChecklistFromKb(kb);
-      expect(items.length, 8);
+      expect(items.length, 9);
       expect(
         [for (final i in items) i['priority']],
-        ['High', 'High', 'High', 'Medium', 'Medium', 'Medium', 'Low', 'Low'],
+        [
+          'High',
+          'High',
+          'High',
+          'Medium',
+          'Medium',
+          'Medium',
+          'Low',
+          'Low',
+          'Low',
+        ],
       );
       expect(items.first['detail'], 'Step number 1 here');
       expect(items.every((i) => i['estimatedTime'] == '5 mins'), isTrue);
@@ -98,15 +108,25 @@ void main() {
     void checkEntry(String subcategory) {
       final items = ChecklistService.fallbackChecklistFor(subcategory);
       expect(items, isNotEmpty, reason: subcategory);
-      expect(items.length, lessThanOrEqualTo(8));
+      expect(items.length, lessThanOrEqualTo(9));
       for (final i in items) {
         expect(i['title'], isNotEmpty);
-        expect(i['title']!.split(' ').length, lessThanOrEqualTo(8));
+        expect((i['title']! as String).split(' ').length, lessThanOrEqualTo(8));
         expect(i['detail'], isNotEmpty);
         expect(['High', 'Medium', 'Low'], contains(i['priority']));
         expect(i['estimatedTime'], '5 mins');
       }
     }
+
+    test('every fallback item has its kbStep (1, 2, 3, ...)', () {
+      final items = ChecklistService.fallbackChecklistFor('cable_damage');
+      expect([for (final i in items) i['kbStep']], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    });
+
+    test('cable_damage fallback keeps all 9 steps', () {
+      checkEntry('cable_damage');
+      expect(ChecklistService.fallbackChecklistFor('cable_damage').length, 9);
+    });
 
     test('vlan_config fallback', () {
       checkEntry('vlan_config');
@@ -254,9 +274,13 @@ void main() {
 
         final items = ChecklistService.fallbackChecklistFor(id);
         expect(items, isNotEmpty, reason: id);
-        expect(items.length, lessThanOrEqualTo(8), reason: id);
+        expect(items.length, lessThanOrEqualTo(9), reason: id);
         for (final item in items) {
-          expect(item['detail']!.startsWith('Source'), isFalse, reason: id);
+          expect(
+            (item['detail']! as String).startsWith('Source'),
+            isFalse,
+            reason: id,
+          );
           expect(item['title'], isNotEmpty, reason: id);
         }
       }

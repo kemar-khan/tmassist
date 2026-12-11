@@ -128,8 +128,9 @@ String shortActionTitle(String line) {
 /// no AI: one item per numbered line (at most [max]). The title is a short
 /// action phrase, the detail is the line exactly as written, the priority
 /// follows the position (first 3 High, next 3 Medium, the rest Low) and the
-/// time is "5 mins". It does not decide which steps apply to a ticket.
-List<Map<String, String>> fallbackChecklistFromKb(String kb, {int max = 8}) {
+/// time is "5 mins". `kbStep` is the step's number in the entry. It does not
+/// decide which steps apply to a ticket.
+List<Map<String, Object>> fallbackChecklistFromKb(String kb, {int max = 9}) {
   final steps = fieldProceduresFromKb(kb).take(max).toList();
   return [
     for (var i = 0; i < steps.length; i++)
@@ -138,6 +139,7 @@ List<Map<String, String>> fallbackChecklistFromKb(String kb, {int max = 8}) {
         'detail': steps[i],
         'priority': i < 3 ? 'High' : (i < 6 ? 'Medium' : 'Low'),
         'estimatedTime': '5 mins',
+        'kbStep': i + 1,
       },
   ];
 }

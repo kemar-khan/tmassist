@@ -1,14 +1,18 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tmassist/core/theme/app_tokens.dart';
 import 'package:tmassist/features/technician/checklist_screen.dart';
 import 'package:tmassist/utils/subcategory_labels.dart';
 
-const _fallbackNote = 'Generated from the TM knowledge base (AI unavailable)';
+const _fallbackTitle = 'AI checklist unavailable';
+const _fallbackBody =
+    'Showing the standard TM steps for this issue type. '
+    'Tap Regenerate to try the AI again.';
 
-List<Map<String, dynamic>> _items(int n) => [
+List<Map<String, dynamic>> _items(int n, [List<int?>? kbSteps]) => [
   for (var i = 1; i <= n; i++)
     {
+      if (kbSteps != null && kbSteps[i - 1] != null) 'kbStep': kbSteps[i - 1],
       'title': 'Step $i',
       'detail': 'Detail $i',
       'priority': i == 1 ? 'High' : (i == 2 ? 'Medium' : 'Low'),
@@ -26,6 +30,7 @@ void main() {
     String aiReason = '',
     List<bool> done = const [false, false, false],
     int count = 3,
+    List<int?>? kbSteps,
     bool isGenerating = false,
     bool showSlowHint = false,
     List<String> safetyNotes = const ['Inform the customer first'],
@@ -41,7 +46,7 @@ void main() {
         home: ChecklistView(
           ticketTitle: 'TV box shows no signal',
           category: 'Software',
-          items: _items(count),
+          items: _items(count, kbSteps),
           done: done,
           isGenerating: isGenerating,
           showSlowHint: showSlowHint,
@@ -174,7 +179,7 @@ void main() {
       );
 
       expect(find.text('Based on'), findsNothing);
-      expect(find.text(_fallbackNote), findsNothing);
+      expect(find.text(_fallbackTitle), findsNothing);
       expect(find.text('Safety Notes'), findsNothing);
     });
   });
@@ -256,26 +261,59 @@ void main() {
     });
   });
 
-  group('fallback note', () {
-    testWidgets('shown for a fallback checklist, between the card and the '
-        'safety notes', (tester) async {
+  group('kbStep is not shown', () {
+    testWidgets('no "TM step" caption, with or without kbStep', (tester) async {
+      await pump(tester, kbSteps: const [1, null, 4]);
+      expect(find.textContaining('TM step'), findsNothing);
+      await pump(tester);
+      expect(find.textContaining('TM step'), findsNothing);
+    });
+  });
+  group('fallback banner', () {
+    testWidgets('shown above the first item, below the safety notes', (
+      tester,
+    ) async {
       await pump(tester, fromKnowledgeBase: true);
 
-      expect(find.text(_fallbackNote), findsOneWidget);
+      expect(find.text(_fallbackTitle), findsOneWidget);
+      expect(find.text(_fallbackBody), findsOneWidget);
       final card = tester.getTopLeft(find.text('Based on')).dy;
-      final note = tester.getTopLeft(find.text(_fallbackNote)).dy;
       final safety = tester.getTopLeft(find.text('Safety Notes')).dy;
-      expect(card, lessThan(note));
-      expect(note, lessThan(safety));
+      final banner = tester.getTopLeft(find.text(_fallbackTitle)).dy;
+      final firstItem = tester.getTopLeft(find.text('Step 1')).dy;
+      expect(card, lessThan(safety));
+      expect(safety, lessThan(banner));
+      expect(banner, lessThan(firstItem));
+    });
+
+    testWidgets('is an amber warning with an icon', (tester) async {
+      await pump(tester, fromKnowledgeBase: true);
+      const key = ValueKey('ai-unavailable-banner');
+      final box = tester.widget<Container>(find.byKey(key));
+      expect((box.decoration as BoxDecoration).color, AppColors.newBg);
+      expect(
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byIcon(Icons.warning_amber_rounded),
+        ),
+        findsOneWidget,
+      );
+      final title = tester.widget<Text>(find.text(_fallbackTitle));
+      expect(title.style!.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('shown without safety notes too', (tester) async {
+      await pump(tester, fromKnowledgeBase: true, safetyNotes: const []);
+      expect(find.text(_fallbackTitle), findsOneWidget);
     });
 
     testWidgets('not shown for an AI checklist', (tester) async {
       await pump(tester);
-      expect(find.text(_fallbackNote), findsNothing);
+      expect(find.text(_fallbackTitle), findsNothing);
+      expect(find.text(_fallbackBody), findsNothing);
       expect(find.text('Inform the customer first'), findsOneWidget);
     });
   });
-
   group('safety notes card', () {
     const key = ValueKey('safety-notes-card');
 
