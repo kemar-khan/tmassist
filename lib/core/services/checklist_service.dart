@@ -4,6 +4,8 @@ import 'package:google_generative_ai/google_generative_ai.dart';
 import '/config/app_constants.dart';
 import '../../utils/gemini_retry.dart';
 import 'subcategory_detector.dart';
+import 'ai_classification_service.dart';
+import '../../utils/classification_parse.dart';
 import '../../utils/similar_cases.dart';
 import '../../utils/checklist_kb.dart';
 import '../../utils/checklist_parse.dart';
@@ -14,6 +16,10 @@ import '../config/ai_config.dart';
 /// Printed only in debug builds, in pieces so long responses are not cut off.
 /// It never includes the API key or any header: only prompt and response text.
 void _dbg(String message) {
+  if (kDebugMode) debugPrint(message);
+}
+
+void _classifyLog(String message) {
   if (kDebugMode) debugPrint(message);
 }
 
@@ -48,9 +54,19 @@ class ChecklistService {
   static List<Map<String, String>> fallbackChecklistFor(String subcategory) =>
       fallbackChecklistFromKb(_getKnowledgeBase(subcategory));
 
-  /// The detection of the latest [generateChecklist] call, so the screen can
-  /// save it on the ticket (`detectedSubcategory`, `detectedConfidence`).
+  /// The keyword detector's result of the latest [generateChecklist] call
+  /// (saved as `ruleSubcategory`, `ruleConfidence`).
   SubcategoryResult? lastDetection;
+
+  /// Gemini's validated classification of the latest call, or null when it
+  /// failed (saved as `aiSubcategory`, `aiConfidence`, `aiReason`).
+  AiClassification? lastAiClassification;
+
+  /// The subcategory the latest call used, and its source (saved as
+  /// `detectedSubcategory`, `detectedConfidence`, `classificationSource`).
+  ClassificationDecision? lastDecision;
+
+  final AiClassificationService _classifier = AiClassificationService();
 
   /// The issue type of the ticket, found by [SubcategoryDetector] (weighted
   /// keywords; the category is only a hint). `general` when nothing matched;
@@ -618,9 +634,30 @@ Source: General field practice; non-fault guidance reviewed by a TM collaborator
   }) async {
     // Reset first, so an earlier fallback never carries into this call.
     lastUsedFallback = false;
+    lastAiClassification = null;
+    lastDecision = null;
 
-    // Step 4: Classify into subcategory
-    final subcategory = _detectSubcategory(category, title, description);
+    // Step 4: Classify into subcategory. The keyword detector always runs
+    // (local and free); Gemini's answer wins when it is valid.
+    final ruleSubcategory = _detectSubcategory(category, title, description);
+    final rule = lastDetection!;
+    final ai = await _classifier.classify(
+      category: category,
+      title: title,
+      description: description,
+    );
+    final decision = decideClassification(
+      ai: ai,
+      ruleSubcategory: rule.subcategory,
+      ruleConfidence: rule.confidence,
+    );
+    lastAiClassification = ai;
+    lastDecision = decision;
+    final subcategory = decision.subcategory;
+    _classifyLog(
+      '[CLASSIFY] final=$subcategory confidence=${decision.confidence} '
+      'source=${decision.source} (ai=${ai?.subcategory}, rule=$ruleSubcategory)',
+    );
 
     // Step 5: Retrieve subcategory-specific knowledge base
     final knowledgeBase = _getKnowledgeBase(subcategory);

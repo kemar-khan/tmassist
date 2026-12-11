@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -228,13 +228,26 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final batch = db.batch();
     // The detected issue type is saved with the checklist, for the "Based
     // on" label and for finding similar cases later.
-    final detection = service.lastDetection;
+    final rule = service.lastDetection;
+    final decision = service.lastDecision;
+    final ai = service.lastAiClassification;
     batch.update(db.collection('tickets').doc(widget.ticketId), {
       'checklistItems': items,
       'checklistDone': donelist,
-      if (detection != null) ...{
-        'detectedSubcategory': detection.subcategory,
-        'detectedConfidence': detection.confidence,
+      // The FINAL result (Gemini's when valid, else the keyword rules'); the
+      // similar-cases lookup reads detectedSubcategory.
+      if (decision != null) ...{
+        'detectedSubcategory': decision.subcategory,
+        'detectedConfidence': decision.confidence,
+        'classificationSource': decision.source,
+      },
+      // Both results are kept; the ai fields are null when the AI failed.
+      'aiSubcategory': ai?.subcategory,
+      'aiConfidence': ai?.confidence,
+      'aiReason': ai?.reason,
+      if (rule != null) ...{
+        'ruleSubcategory': rule.subcategory,
+        'ruleConfidence': rule.confidence,
       },
       // Tells the screen to show the "AI unavailable" note.
       'checklistSource': service.lastUsedFallback ? 'knowledge_base' : 'ai',
@@ -388,6 +401,8 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           detectedSubcategory: (data['detectedSubcategory'] ?? '').toString(),
           detectedConfidence: (data['detectedConfidence'] ?? '').toString(),
           fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
+          classificationSource: (data['classificationSource'] ?? '').toString(),
+          aiReason: (data['aiReason'] ?? '').toString(),
           safetyNotes: (data['detectedSubcategory'] ?? '').toString().isEmpty
               ? const []
               : ChecklistService.safetyNotesFor(
@@ -429,6 +444,11 @@ class ChecklistView extends StatelessWidget {
   /// was unavailable; a note says so.
   final bool fromKnowledgeBase;
 
+  /// `ai` or `rule` (saved with the checklist; empty for older tickets), and
+  /// the AI's one-sentence reason. They only add a note to the "Based on" card.
+  final String classificationSource;
+  final String aiReason;
+
   /// The safety notes of the detected knowledge-base entry (none for older
   /// tickets), shown exactly as written there.
   final List<String> safetyNotes;
@@ -453,6 +473,8 @@ class ChecklistView extends StatelessWidget {
     this.detectedSubcategory = '',
     this.detectedConfidence = '',
     this.fromKnowledgeBase = false,
+    this.classificationSource = '',
+    this.aiReason = '',
     this.safetyNotes = const [],
     required this.onToggle,
     required this.onGenerate,
@@ -467,6 +489,10 @@ class ChecklistView extends StatelessWidget {
     final allDone = total > 0 && doneCount == total;
 
     final basedOn = basedOnInfo(detectedSubcategory, detectedConfidence);
+    final why = matchExplanation(
+      source: classificationSource,
+      reason: aiReason,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -508,7 +534,11 @@ class ChecklistView extends StatelessWidget {
               )
             else ...[
               if (basedOn != null) ...[
-                _BasedOnCard(info: basedOn),
+                _BasedOnCard(
+                  info: basedOn,
+                  source: classificationSource,
+                  why: why,
+                ),
                 const SizedBox(height: AppSpacing.s4),
                 if (fromKnowledgeBase) ...[
                   const _NoteStrip(
@@ -930,15 +960,28 @@ class _ChecklistItemCard extends StatelessWidget {
   }
 }
 
-/// What the checklist was based on: the issue type and how sure the app is.
-class _BasedOnCard extends StatelessWidget {
+/// What the checklist was based on: the issue type, how sure the app is, and
+/// (when saved) how it was classified, with an expandable "Why this issue type?".
+class _BasedOnCard extends StatefulWidget {
   final BasedOnInfo info;
 
-  const _BasedOnCard({required this.info});
+  /// `ai`, `rule` or empty (older tickets: no badge, no explanation).
+  final String source;
+  final String? why;
+
+  const _BasedOnCard({required this.info, this.source = '', this.why});
+
+  @override
+  State<_BasedOnCard> createState() => _BasedOnCardState();
+}
+
+class _BasedOnCardState extends State<_BasedOnCard> {
+  bool _open = true;
 
   @override
   Widget build(BuildContext context) {
-    final level = info.level;
+    final level = widget.info.level;
+    final why = widget.why;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.s4),
@@ -970,23 +1013,127 @@ class _BasedOnCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(switch (widget.source) {
+                  'ai' => 'AI classification',
+                  'rule' => 'Keyword match',
+                  _ => 'Based on',
+                }, style: AppText.caption.copyWith(color: AppColors.inkMuted)),
                 Text(
-                  'Based on',
-                  style: AppText.caption.copyWith(color: AppColors.inkMuted),
-                ),
-                Text(
-                  info.title,
+                  widget.info.title,
                   style: AppText.heading.copyWith(color: AppColors.ink),
                 ),
                 if (level != null) ...[
                   const SizedBox(height: AppSpacing.s2),
                   _Confidence(level: level),
                 ],
+                if (why != null) ...[
+                  const SizedBox(height: AppSpacing.s3),
+                  _WhyThisMatch(
+                    open: _open,
+                    body: why,
+                    onToggle: () => setState(() => _open = !_open),
+                  ),
+                ],
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A small rounded label.
+class _BadgePill extends StatelessWidget {
+  final String text;
+  final Color background;
+  final Color foreground;
+
+  const _BadgePill({
+    required this.text,
+    required this.background,
+    required this.foreground,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s2,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: AppRadius.brPill,
+      ),
+      child: Text(text, style: AppText.caption.copyWith(color: foreground)),
+    );
+  }
+}
+
+/// The "Why this issue type?" header (lightbulb, text, chevron) and its body.
+class _WhyThisMatch extends StatelessWidget {
+  final bool open;
+  final String body;
+  final VoidCallback onToggle;
+
+  const _WhyThisMatch({
+    required this.open,
+    required this.body,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          label: 'Why this issue type?',
+          excludeSemantics: true,
+          onTap: onToggle,
+          child: InkWell(
+            onTap: onToggle,
+            borderRadius: AppRadius.brMd,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.lightbulb_outline,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: AppSpacing.s2),
+                  Expanded(
+                    child: Text(
+                      'Why this issue type?',
+                      style: AppText.caption.copyWith(color: AppColors.primary),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 150),
+                    child: const Icon(
+                      Icons.expand_more,
+                      size: 20,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          Text(
+            body,
+            key: const ValueKey('why-body'),
+            style: AppText.caption.copyWith(color: AppColors.inkMuted),
+          ),
+      ],
     );
   }
 }
@@ -1038,7 +1185,19 @@ class _Confidence extends StatelessWidget {
               ],
             ],
           ),
-          Text(level, style: AppText.caption.copyWith(color: AppColors.ink)),
+          _BadgePill(
+            text: level,
+            background: switch (level) {
+              'High' => AppColors.resolvedBg,
+              'Medium' => AppColors.newBg,
+              _ => AppColors.closedBg,
+            },
+            foreground: switch (level) {
+              'High' => AppColors.resolvedFg,
+              'Medium' => AppColors.newFg,
+              _ => AppColors.closedFg,
+            },
+          ),
         ],
       ),
     );

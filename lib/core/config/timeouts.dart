@@ -7,8 +7,14 @@ class Timeouts {
   /// Gemini: the category / title suggestion on Submit Ticket.
   static const aiSuggestion = Duration(seconds: 45);
 
-  /// Gemini: checklist generation on the technician Checklist screen.
-  static const checklistGeneration = Duration(seconds: 45);
+  /// Gemini: checklist generation on the technician Checklist screen. The
+  /// whole run: classification ([classification]), the past-cases lookup and
+  /// the checklist request ([checklistGemini]), with a little time to spare.
+  static const checklistGeneration = Duration(seconds: 60);
+
+  /// The Gemini request that classifies the ticket, retry included. When it is
+  /// too slow the keyword detector is used instead.
+  static const classification = Duration(seconds: 15);
 
   /// The Gemini request inside checklist generation, retry included. It is
   /// shorter than [checklistGeneration], so when Gemini is too slow there is

@@ -1,4 +1,4 @@
-/// Readable names for the subcategory ids saved on a ticket
+﻿/// Readable names for the subcategory ids saved on a ticket
 /// (`detectedSubcategory`), in one place.
 const subcategoryNames = <String, String>{
   'fiber_loss': 'Fiber loss / no connection',
@@ -38,6 +38,25 @@ String? basedOnLine(String? subcategory, String? confidence) {
   return 'Based on: $name | Confidence: $shown';
 }
 
+/// The body of "Why this issue type?" on the "Based on" card, or null when the
+/// section is hidden.
+///
+/// - `ai`: the AI's reason (hidden when there is none);
+/// - `rule`: a fixed sentence about the keyword rules;
+/// - anything else (older tickets, no saved source): hidden.
+String? matchExplanation({required String? source, required String? reason}) {
+  switch ((source ?? '').trim()) {
+    case 'ai':
+      final why = (reason ?? '').trim();
+      return why.isEmpty ? null : why;
+    case 'rule':
+      return 'AI classification was unavailable, so keyword rules matched '
+          'this issue type from the ticket text.';
+    default:
+      return null;
+  }
+}
+
 /// Shown instead of a name when the issue type was not clearly identified.
 const generalProcedureText =
     'General procedure: the issue was not clearly identified';
@@ -59,12 +78,11 @@ BasedOnInfo? basedOnInfo(String? subcategory, String? confidence) {
 
   final name = subcategoryNames[id];
   if (name == null) return (title: generalProcedureText, level: null);
-  if (id == 'general' || level == 'low') {
-    return (title: generalProcedureText, level: 'Low');
-  }
+  if (id == 'general') return (title: generalProcedureText, level: 'Low');
   return switch (level) {
     'high' => (title: name, level: 'High'),
     'medium' => (title: name, level: 'Medium'),
+    'low' => (title: name, level: 'Low'),
     _ => (title: generalProcedureText, level: null),
   };
 }

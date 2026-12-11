@@ -22,6 +22,8 @@ void main() {
     String subcategory = 'vlan_config',
     String confidence = 'high',
     bool fromKnowledgeBase = false,
+    String classificationSource = '',
+    String aiReason = '',
     List<bool> done = const [false, false, false],
     int count = 3,
     bool isGenerating = false,
@@ -46,6 +48,8 @@ void main() {
           detectedSubcategory: subcategory,
           detectedConfidence: confidence,
           fromKnowledgeBase: fromKnowledgeBase,
+          classificationSource: classificationSource,
+          aiReason: aiReason,
           safetyNotes: safetyNotes,
           onToggle: (_, _) {},
           onGenerate: onGenerate ?? () {},
@@ -80,8 +84,9 @@ void main() {
         title: generalProcedureText,
         level: 'Low',
       ));
+      // A specific subcategory with low confidence keeps its own title.
       expect(basedOnInfo('fiber_loss', 'low'), (
-        title: generalProcedureText,
+        title: subcategoryNames['fiber_loss']!,
         level: 'Low',
       ));
       expect(basedOnInfo('mystery', 'high'), (
@@ -114,7 +119,7 @@ void main() {
       });
     }
 
-    testWidgets('the level is small plain text, like the label', (
+    testWidgets('the level is a small chip, the same text size as the label', (
       tester,
     ) async {
       await pump(tester);
@@ -126,14 +131,11 @@ void main() {
       expect(style.fontSize, label.fontSize);
       expect(style.fontWeight, label.fontWeight);
 
-      // No background or border between the word and the confidence row.
+      // It sits in a chip inside the confidence row.
       final row = find.ancestor(of: word, matching: find.byType(Wrap));
       expect(
-        find.ancestor(
-          of: word,
-          matching: find.descendant(of: row, matching: find.byType(Container)),
-        ),
-        findsNothing,
+        find.descendant(of: row, matching: find.byType(Container)),
+        findsWidgets,
       );
     });
 
@@ -174,6 +176,83 @@ void main() {
       expect(find.text('Based on'), findsNothing);
       expect(find.text(_fallbackNote), findsNothing);
       expect(find.text('Safety Notes'), findsNothing);
+    });
+  });
+
+  group('classification on the card', () {
+    const ruleText =
+        'AI classification was unavailable, so keyword rules matched this '
+        'issue type from the ticket text.';
+
+    testWidgets('ai: "AI classification" label and the reason, open', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        classificationSource: 'ai',
+        aiReason: 'The TV box shows no channels.',
+      );
+      expect(find.text('AI classification'), findsOneWidget);
+      expect(find.text('Based on'), findsNothing);
+      expect(find.text('Keyword match'), findsNothing);
+      expect(find.text('AI'), findsNothing);
+      expect(find.text('Why this issue type?'), findsOneWidget);
+      expect(find.text('Why this match?'), findsNothing);
+      expect(find.text('The TV box shows no channels.'), findsOneWidget);
+    });
+
+    testWidgets('tapping the header collapses and re-opens the body', (
+      tester,
+    ) async {
+      await pump(tester, classificationSource: 'ai', aiReason: 'Because.');
+      expect(find.text('Because.'), findsOneWidget);
+      await tester.tap(find.text('Why this issue type?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Because.'), findsNothing);
+      await tester.tap(find.text('Why this issue type?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Because.'), findsOneWidget);
+    });
+
+    testWidgets('ai without a reason hides the section', (tester) async {
+      await pump(tester, classificationSource: 'ai', aiReason: '');
+      expect(find.text('AI classification'), findsOneWidget);
+      expect(find.text('Why this issue type?'), findsNothing);
+    });
+
+    testWidgets('rule: "Keyword match" label and the fixed explanation', (
+      tester,
+    ) async {
+      await pump(tester, classificationSource: 'rule');
+      expect(find.text('Keyword match'), findsOneWidget);
+      expect(find.text('Based on'), findsNothing);
+      expect(find.text('AI classification'), findsNothing);
+      expect(find.text('Keyword rules'), findsNothing);
+      expect(find.text(ruleText), findsOneWidget);
+    });
+
+    testWidgets('no source: "Based on" label and no section', (tester) async {
+      await pump(tester);
+      expect(find.text('Based on'), findsOneWidget);
+      expect(find.text('AI classification'), findsNothing);
+      expect(find.text('Keyword match'), findsNothing);
+      expect(find.text('Why this issue type?'), findsNothing);
+    });
+
+    testWidgets('confidence word is a coloured chip', (tester) async {
+      for (final (level, word, bg) in [
+        ('high', 'High', AppColors.resolvedBg),
+        ('medium', 'Medium', AppColors.newBg),
+        ('low', 'Low', AppColors.closedBg),
+      ]) {
+        await pump(tester, confidence: level);
+        final chip = tester.widget<Container>(
+          find
+              .ancestor(of: find.text(word), matching: find.byType(Container))
+              .first,
+        );
+        expect((chip.decoration as BoxDecoration).color, bg);
+      }
     });
   });
 
