@@ -712,7 +712,7 @@ Each checklist item must have:
 - estimatedTime: realistic time like "5 mins", "10 mins", "15 mins", "30 mins"
 
 Rules:
-- Generate between 5 to 8 checklist items
+- Generate up to 8 checklist items. Include only knowledge-base Field Procedures that apply to this ticket, in their knowledge-base order. Do not add, repeat or invent steps to reach a number; a short, focused checklist is correct when only a few steps apply.
 - Keep the items in the order of the knowledge base's Field Procedures. Assign priority so it never rises down the list (all High items first, then Medium, then Low); physical and link checks come before any configuration change.
 - Use abbreviations exactly as written in the knowledge base (ONU, PG, STB and so on). Do not expand them or invent new abbreviations.
 - High = directly targets most likely root cause for this specific issue type
