@@ -182,7 +182,7 @@ Required Tools:
 
 Field Procedures:
 1. Test wired LAN connection first — if wired works, confirms issue is WiFi-specific not WAN
-2. Log into router admin panel (192.168.1.1) — check WiFi settings and connected devices count
+2. Log into router admin panel (192.168.1.1) — check WiFi settings (including viewing or resetting the WiFi password if the customer has forgotten it) and connected devices count
 3. Use WiFi analyser app to scan for channel congestion — switch to least congested channel
 4. Check router firmware version — update to latest TM-approved firmware if outdated
 5. Check router placement — move to open elevated position away from interference sources
