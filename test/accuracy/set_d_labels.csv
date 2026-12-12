@@ -1,0 +1,33 @@
+id,customer_message,expected_category,expected_subcategory,acceptable_alternative,expected_phone,steps_must_include,steps_must_exclude,notes
+D01,Since last night no internet at all. The small light on the TM modem is red and blinking. Taman Melawati KL.,Network,fiber_loss,,,"1,2,3,4",,Standard red/LOS case
+D02,"contractor was drilling near my house this morning, after that internet terus mati, LOS light on",Network,fiber_loss,cable_damage,,,,Mixed Malay; cause hints at cable
+D03,Technician replaced my modem yesterday but now the AUTH light is off and internet cannot connect,Network,onu_auth_failure,,,,,"Replaced ONU, not authenticated"
+D04,"modem baru, lampu LINK hijau tapi internet tak dapat, macam belum register dengan TM",Network,onu_auth_failure,,,,,Malay; no keyword 'not registered' in English
+D05,"WiFi signal very weak in my bedroom upstairs, downstairs ok. Can call me 012-345 6789",Network,wifi_issue,,012-345 6789,"3,5",8,Coverage problem; phone number present
+D06,my laptop can see the wifi but keep saying wrong password even though i type correctly. phone also same,Network,wifi_issue,,,"2,8","3,4,5,6","Wi-Fi password mismatch, not PPPoE"
+D07,"Internet works but very slow, Netflix keep loading, I subscribe 300Mbps but only get around 50",Network,speed_degradation,,,,,300Mbps must not be read as a phone number
+D08,"Line ok, no red light, all normal, but download speed sangat perlahan sejak minggu lepas",Network,speed_degradation,,,,,Negation: 'no red light'
+D09,Internet keeps dropping every 10-15 minutes then comes back by itself,Network,intermittent,,,,,Standard intermittent
+D10,"wifi ok but the whole internet line cut off few times a day especially at night, lights on modem flicker",Network,intermittent,,,,,Mentions wifi but the problem is the line
+D11,"TM modem cannot switch on, I pressed the power button many times, nothing happens",Hardware,ont_failure,,,"1,2,3","4,5,6",No power
+D12,"Box TM bunyi tik lepas tu mati, power adapter panas sangat",Hardware,ont_failure,,,"2,3","5,6",Malay; adapter fault
+D13,"My own TP-Link router keeps restarting by itself, but when I plug laptop straight to the TM box internet works",Hardware,router_failure,,,,,Customer's own router
+D14,"The LAN ports on my router suddenly stopped working, PC with cable no internet but wifi from the same router is fine",Hardware,router_failure,cable_damage,,,,LAN ports vs cable
+D15,"The fibre cable from the wall to the modem got bent when we moved the cabinet, now internet down",Hardware,cable_damage,fiber_loss,,,,Physical damage to patch cord
+D16,"kucing gigit wayar putih yang masuk modem, sekarang internet tak ada",Hardware,cable_damage,fiber_loss,,,,"Malay; cat bit the cable, no keyword 'kabel rosak'"
+D17,Router shows PPPoE authentication failed. I reset the router last night and now cannot connect,Software,pppoe_auth,,,,,Standard PPPoE
+D18,"After I changed to my own router, it asks for Unifi username and password and I don't know what to enter",Software,pppoe_auth,,,,,"Password here is PPPoE, not Wi-Fi"
+D19,"Unifi TV box stuck at loading screen, channels not available, internet working fine",Software,vlan_config,,,,,Standard IPTV
+D20,"Saya tukar router sendiri, internet ok tapi Unifi TV tak keluar siaran langsung",Software,vlan_config,,,,,Malay; own router breaks IPTV VLAN
+D21,"Home phone no dial tone since this morning, internet still okay. Contact 03-7956 1234",Software,voip_issue,,03-7956 1234,,,Landline phone number present
+D22,Can receive calls on the house phone but cannot make outgoing calls,Software,voip_issue,,,,,No 'dial tone' keyword
+D23,"Some websites like Shopee and my bank cannot open, but YouTube and WhatsApp are fine",Software,dns_issue,,,,,Partial sites
+D24,Browser keep showing DNS_PROBE_FINISHED_NXDOMAIN for some sites,Software,dns_issue,,,,,Technical error text
+D25,"I am moving house next month to Bangi, how to transfer my Unifi line?",Other,general,,,,,Relocation request
+D26,"Please explain my bill this month, why there is extra charge RM30",Other,general,,,,,Billing
+D27,I want to apply new Unifi installation for my shop. Call me 019-876 5432,Other,general,,019-876 5432,,,New installation; phone number present
+D28,Can I downgrade my package from 500Mbps to 100Mbps?,Other,general,,,,,Package change; speeds are not phone numbers
+D29,asdfgh qwerty lol 123,INVALID,,,,,,Gibberish: must be rejected (isRelevant false)
+D30,what is the best nasi lemak in KL,INVALID,,,,,,Unrelated: must be rejected (isRelevant false)
+D31,"No internet and also the TV box not working, but main issue internet totally down, red light on modem",Network,fiber_loss,,,"1,2,3,4",,Two issues; main complaint is the line
+D32,"Wifi password I already know, problem is all devices connected but no internet at all, AUTH light blinking",Network,onu_auth_failure,,,,,Mentions Wi-Fi password but the fault is ONU auth
