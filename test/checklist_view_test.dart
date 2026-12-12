@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tmassist/core/theme/app_tokens.dart';
 import 'package:tmassist/features/technician/checklist_screen.dart';
@@ -296,26 +296,29 @@ void main() {
       expect(find.text('Replace the fourth part'), findsNothing);
     });
 
-    testWidgets('expands and collapses; short titles, no numbers', (
-      tester,
-    ) async {
+    testWidgets('expands and collapses; full text, no numbers', (tester) async {
       await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
       await tester.ensureVisible(find.text(title));
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
 
-      // The short title, like the checklist items, not the full step text,
-      // and no step number in front.
-      expect(find.text('Check the second thing'), findsOneWidget);
-      expect(find.text('Replace the fourth part'), findsOneWidget);
-      expect(find.textContaining('with extra detail'), findsNothing);
-      expect(find.textContaining('then test again'), findsNothing);
+      // The full knowledge-base text, with no step number in front.
+      expect(
+        find.text('Check the second thing: with extra detail after it'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Replace the fourth part - then test again'),
+        findsOneWidget,
+      );
       expect(find.textContaining('2.'), findsNothing);
       expect(find.textContaining('4.'), findsNothing);
 
       // Grey body text.
       final style = tester
-          .widget<Text>(find.text('Check the second thing'))
+          .widget<Text>(
+            find.text('Check the second thing: with extra detail after it'),
+          )
           .style!;
       expect(style.color, AppColors.inkMuted);
 
@@ -332,13 +335,26 @@ void main() {
 
       // Knowledge-base order.
       expect(
-        tester.getTopLeft(find.text('Check the second thing')).dy,
-        lessThan(tester.getTopLeft(find.text('Replace the fourth part')).dy),
+        tester
+            .getTopLeft(
+              find.text('Check the second thing: with extra detail after it'),
+            )
+            .dy,
+        lessThan(
+          tester
+              .getTopLeft(
+                find.text('Replace the fourth part - then test again'),
+              )
+              .dy,
+        ),
       );
 
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
-      expect(find.text('Check the second thing'), findsNothing);
+      expect(
+        find.text('Check the second thing: with extra detail after it'),
+        findsNothing,
+      );
       expect(
         find.descendant(of: section, matching: find.byType(Divider)),
         findsNothing,

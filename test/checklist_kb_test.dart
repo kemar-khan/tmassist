@@ -80,6 +80,70 @@ void main() {
       );
     });
 
+    test('If/After lines become the action after the first comma', () {
+      expect(
+        shortActionTitle(
+          'If the Power LED is off, check the ON/OFF switch and the power adapter input on the back panel',
+        ),
+        'Check the ON/OFF switch and power adapter input',
+      );
+      expect(
+        shortActionTitle(
+          'If LINK and AUTH are on but there is no service, call the FTC to check the service VLAN',
+        ),
+        'Call the FTC to check the service VLAN',
+      );
+      expect(
+        shortActionTitle(
+          'If LINK is on and AUTH is off, reconfigure the ONU authentication password and check that the ONU brand matches the OLT',
+        ),
+        'Reconfigure the ONU authentication password',
+      );
+      expect(
+        shortActionTitle('After the reboot, test the connection again'),
+        'Test the connection again',
+      );
+    });
+
+    test('never ends on a connecting word', () {
+      for (final line in [
+        'Check the ONU LAN1 LED is white and that LAN1 connects to the PG WAN port',
+        'If LINK is off, inspect the fibre from the fibre wall socket to the ONU for bends',
+        'Confirm the light stays on but there is a fault on the line',
+      ]) {
+        final last = shortActionTitle(line).split(' ').last.toLowerCase();
+        expect(
+          const {
+            'and',
+            'or',
+            'but',
+            'the',
+            'a',
+            'an',
+            'to',
+            'on',
+            'at',
+            'of',
+            'if',
+            'there',
+            'is',
+            'are',
+          },
+          isNot(contains(last)),
+          reason: line,
+        );
+      }
+    });
+
+    test('a normal step keeps its title', () {
+      expect(
+        shortActionTitle(
+          'Verify the VLAN for the affected service: internet 500',
+        ),
+        'Verify the VLAN for the affected service',
+      );
+    });
+
     test('priority by position, detail exact, time 5 mins, max 9', () {
       final kb = [
         'Field Procedures:',

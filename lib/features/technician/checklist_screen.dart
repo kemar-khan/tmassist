@@ -1178,7 +1178,7 @@ class _OtherStepsSectionState extends State<_OtherStepsSection> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.s3),
                 child: Text(
-                  shortActionTitle(step.text),
+                  step.text,
                   style: AppText.body.copyWith(color: AppColors.inkMuted),
                 ),
               ),

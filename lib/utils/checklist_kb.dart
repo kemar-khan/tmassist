@@ -82,6 +82,8 @@ const _dangling = {
   'be',
   'if',
   'when',
+  'but',
+  'there',
 };
 
 int _wordCount(String s) => s.trim().split(RegExp(r'\s+')).length;
@@ -89,10 +91,19 @@ int _wordCount(String s) => s.trim().split(RegExp(r'\s+')).length;
 /// A short action phrase (at most 8 words) from a procedure line: the part
 /// before the first dash, colon, semicolon, comma or bracket (when that part
 /// has at least 3 words), else before the first linking word (at least 5
-/// words), else the first 8 words. A line that starts with a condition is not
-/// cut at a comma. The title never ends on a small word such as "the" or "to".
+/// words), else the first 8 words. A line that starts with "If" or "After"
+/// and has a comma becomes the action after the comma; other lines that start
+/// with a condition are not cut at a comma. The title never ends on a small word such as "the" or "to".
 String shortActionTitle(String line) {
   var text = line.trim();
+
+  // "If X, do Y" / "After X, do Y": the title is the action Y.
+  if (RegExp(r'^(?:if|after)\s', caseSensitive: false).hasMatch(text)) {
+    final comma = text.indexOf(',');
+    if (comma != -1 && text.substring(comma + 1).trim().isNotEmpty) {
+      text = text.substring(comma + 1).trim();
+    }
+  }
 
   var cut = -1;
   if (!_conditionOpener.hasMatch(text)) {
@@ -114,7 +125,15 @@ String shortActionTitle(String line) {
   if (cut != -1) text = text.substring(0, cut);
 
   var words = text.replaceAll(RegExp(r'[\s.:;,]+$'), '').split(RegExp(r'\s+'));
-  if (words.length > 8) words = words.take(8).toList();
+  if (words.length > 8) {
+    // Drop small articles (after the first two words) before cutting.
+    words = [
+      for (var i = 0; i < words.length; i++)
+        if (i < 2 || !{'the', 'a', 'an'}.contains(words[i].toLowerCase()))
+          words[i],
+    ];
+    if (words.length > 8) words = words.take(8).toList();
+  }
   while (words.length > 2 &&
       _dangling.contains(words.last.toLowerCase().replaceAll(',', ''))) {
     words.removeLast();
