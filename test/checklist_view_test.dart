@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tmassist/core/theme/app_tokens.dart';
 import 'package:tmassist/features/technician/checklist_screen.dart';
+import 'package:tmassist/utils/checklist_kb.dart';
 import 'package:tmassist/utils/subcategory_labels.dart';
 
 const _fallbackTitle = 'AI checklist unavailable';
@@ -31,6 +32,7 @@ void main() {
     List<bool> done = const [false, false, false],
     int count = 3,
     List<int?>? kbSteps,
+    List<KbStepRef> otherSteps = const [],
     bool isGenerating = false,
     bool showSlowHint = false,
     List<String> safetyNotes = const ['Inform the customer first'],
@@ -56,6 +58,7 @@ void main() {
           classificationSource: classificationSource,
           aiReason: aiReason,
           safetyNotes: safetyNotes,
+          otherSteps: otherSteps,
           onToggle: (_, _) {},
           onGenerate: onGenerate ?? () {},
           onReady: onReady ?? () {},
@@ -267,6 +270,107 @@ void main() {
       expect(find.textContaining('TM step'), findsNothing);
       await pump(tester);
       expect(find.textContaining('TM step'), findsNothing);
+    });
+  });
+  group('other TM procedure steps', () {
+    const other = <KbStepRef>[
+      (number: 2, text: 'Check the second thing: with extra detail after it'),
+      (number: 4, text: 'Replace the fourth part - then test again'),
+    ];
+    const title = 'Other TM Procedure Steps (2)';
+    const subtitle = 'Not included in this checklist. Shown for reference.';
+
+    testWidgets('hidden when otherSteps is empty', (tester) async {
+      await pump(tester, kbSteps: const [1, 3, 5]);
+      expect(find.textContaining('Other TM Procedure Steps'), findsNothing);
+      expect(find.byKey(const ValueKey('other-steps-section')), findsNothing);
+    });
+
+    testWidgets('collapsed by default, with the count and subtitle', (
+      tester,
+    ) async {
+      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(subtitle), findsOneWidget);
+      expect(find.text('Check the second thing'), findsNothing);
+      expect(find.text('Replace the fourth part'), findsNothing);
+    });
+
+    testWidgets('expands and collapses; short titles, no numbers', (
+      tester,
+    ) async {
+      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
+      await tester.ensureVisible(find.text(title));
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+
+      // The short title, like the checklist items, not the full step text,
+      // and no step number in front.
+      expect(find.text('Check the second thing'), findsOneWidget);
+      expect(find.text('Replace the fourth part'), findsOneWidget);
+      expect(find.textContaining('with extra detail'), findsNothing);
+      expect(find.textContaining('then test again'), findsNothing);
+      expect(find.textContaining('2.'), findsNothing);
+      expect(find.textContaining('4.'), findsNothing);
+
+      // Grey body text.
+      final style = tester
+          .widget<Text>(find.text('Check the second thing'))
+          .style!;
+      expect(style.color, AppColors.inkMuted);
+
+      final section = find.byKey(const ValueKey('other-steps-section'));
+      // No checkbox; one divider above each step.
+      expect(
+        find.descendant(of: section, matching: find.byType(Checkbox)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: section, matching: find.byType(Divider)),
+        findsNWidgets(2),
+      );
+
+      // Knowledge-base order.
+      expect(
+        tester.getTopLeft(find.text('Check the second thing')).dy,
+        lessThan(tester.getTopLeft(find.text('Replace the fourth part')).dy),
+      );
+
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text('Check the second thing'), findsNothing);
+      expect(
+        find.descendant(of: section, matching: find.byType(Divider)),
+        findsNothing,
+      );
+    });
+    testWidgets('sits after the last checklist item', (tester) async {
+      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
+      final lastItem = tester.getTopLeft(find.text('Step 3')).dy;
+      final section = tester.getTopLeft(find.text(title)).dy;
+      expect(section, greaterThan(lastItem));
+    });
+
+    testWidgets('progress and the ready button count only the items', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        kbSteps: const [1, 3, 5],
+        otherSteps: other,
+        done: const [true, false, false],
+      );
+      expect(find.text('1 of 3 (33%)'), findsOneWidget);
+      expect(find.text('Ticket Ready for Report'), findsNothing);
+
+      await pump(
+        tester,
+        kbSteps: const [1, 3, 5],
+        otherSteps: other,
+        done: const [true, true, true],
+      );
+      expect(find.text('3 of 3 (100%)'), findsOneWidget);
+      expect(find.text('Ticket Ready for Report'), findsOneWidget);
     });
   });
   group('fallback banner', () {

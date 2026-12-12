@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +13,7 @@ import '../../core/config/timeouts.dart';
 import '../../utils/slow_hint.dart';
 import '../../widgets/slow_hint_text.dart';
 import '../../utils/subcategory_labels.dart';
+import '../../utils/checklist_kb.dart';
 
 /// A snack bar to show when a generate run ends.
 typedef ChecklistMessage = ({String text, SnackKind kind});
@@ -403,6 +404,15 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
           classificationSource: (data['classificationSource'] ?? '').toString(),
           aiReason: (data['aiReason'] ?? '').toString(),
+          otherSteps: otherStepsForChecklist(
+            kbSteps: (data['detectedSubcategory'] ?? '').toString().isEmpty
+                ? const []
+                : ChecklistService.fieldProceduresFor(
+                    data['detectedSubcategory'].toString(),
+                  ),
+            fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
+            items: checklistItems,
+          ),
           safetyNotes: (data['detectedSubcategory'] ?? '').toString().isEmpty
               ? const []
               : ChecklistService.safetyNotesFor(
@@ -452,6 +462,10 @@ class ChecklistView extends StatelessWidget {
   /// The safety notes of the detected knowledge-base entry (none for older
   /// tickets), shown exactly as written there.
   final List<String> safetyNotes;
+
+  /// Knowledge-base steps that are not in this checklist, for reference only
+  /// (see [otherStepsForChecklist]). Empty hides the section.
+  final List<KbStepRef> otherSteps;
   final void Function(int index, bool value) onToggle;
   final VoidCallback onGenerate;
 
@@ -476,6 +490,7 @@ class ChecklistView extends StatelessWidget {
     this.classificationSource = '',
     this.aiReason = '',
     this.safetyNotes = const [],
+    this.otherSteps = const [],
     required this.onToggle,
     required this.onGenerate,
     required this.onReady,
@@ -562,6 +577,10 @@ class ChecklistView extends StatelessWidget {
                   onToggle: () =>
                       onToggle(i, !(i < done.length ? done[i] : false)),
                 ),
+              ],
+              if (otherSteps.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.s4),
+                _OtherStepsSection(steps: otherSteps),
               ],
             ],
           ],
@@ -1064,6 +1083,109 @@ class _BadgePill extends StatelessWidget {
         borderRadius: AppRadius.brPill,
       ),
       child: Text(text, style: AppText.caption.copyWith(color: foreground)),
+    );
+  }
+}
+
+/// "Other TM Procedure Steps (n)": the knowledge-base steps that are not in
+/// the checklist. Collapsed by default, display only: no checkbox, nothing
+/// saved, not counted in the progress.
+class _OtherStepsSection extends StatefulWidget {
+  final List<KbStepRef> steps;
+
+  const _OtherStepsSection({required this.steps});
+
+  @override
+  State<_OtherStepsSection> createState() => _OtherStepsSectionState();
+}
+
+class _OtherStepsSectionState extends State<_OtherStepsSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = 'Other TM Procedure Steps (${widget.steps.length})';
+    return Container(
+      key: const ValueKey('other-steps-section'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s4,
+        vertical: AppSpacing.s1,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: AppRadius.brLg,
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            label: title,
+            excludeSemantics: true,
+            onTap: () => setState(() => _open = !_open),
+            child: InkWell(
+              onTap: () => setState(() => _open = !_open),
+              borderRadius: AppRadius.brMd,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.s2,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: AppText.bodyStrong.copyWith(
+                                color: AppColors.ink,
+                              ),
+                            ),
+                            Text(
+                              'Not included in this checklist. '
+                              'Shown for reference.',
+                              style: AppText.caption.copyWith(
+                                color: AppColors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.s2),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: const Icon(
+                        Icons.expand_more,
+                        size: 20,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_open) ...[
+            for (final step in widget.steps) ...[
+              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s3),
+                child: Text(
+                  shortActionTitle(step.text),
+                  style: AppText.body.copyWith(color: AppColors.inkMuted),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }

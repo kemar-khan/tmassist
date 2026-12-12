@@ -286,4 +286,104 @@ void main() {
       }
     });
   });
+
+  group('kbStepsNotIn / otherStepsForChecklist', () {
+    const steps = ['Step A', 'Step B', 'Step C', 'Step D'];
+    Map<String, dynamic> item(Object? kbStep) => {
+      'title': 't',
+      if (kbStep != null) 'kbStep': kbStep,
+    };
+
+    test('normal: the steps whose number is not used, in order', () {
+      final r = kbStepsNotIn(steps, [3, 1]);
+      expect([for (final s in r) s.number], [2, 4]);
+      expect([for (final s in r) s.text], ['Step B', 'Step D']);
+    });
+
+    test('all steps covered gives an empty list', () {
+      expect(kbStepsNotIn(steps, [1, 2, 3, 4]), isEmpty);
+      expect(kbStepsNotIn(steps, [4, 3, 2, 1, 1]), isEmpty);
+    });
+
+    test('empty input', () {
+      expect(kbStepsNotIn(const [], [1, 2]), isEmpty);
+      expect(kbStepsNotIn(steps, const []).length, 4);
+      expect(kbStepsNotIn(steps, [0, 9, -1]).length, 4);
+    });
+
+    test('otherStepsForChecklist: normal case', () {
+      final r = otherStepsForChecklist(
+        kbSteps: steps,
+        fromKnowledgeBase: false,
+        items: [item(1), item(3)],
+      );
+      expect([for (final s in r) s.number], [2, 4]);
+    });
+
+    test('kbStep given as a double or string still counts', () {
+      final r = otherStepsForChecklist(
+        kbSteps: steps,
+        fromKnowledgeBase: false,
+        items: [item(1.0), item('2')],
+      );
+      expect([for (final s in r) s.number], [3, 4]);
+    });
+
+    test('empty when any item has no kbStep (older checklist)', () {
+      expect(
+        otherStepsForChecklist(
+          kbSteps: steps,
+          fromKnowledgeBase: false,
+          items: [item(1), item(null)],
+        ),
+        isEmpty,
+      );
+      expect(
+        otherStepsForChecklist(
+          kbSteps: steps,
+          fromKnowledgeBase: false,
+          items: [item('x')],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('empty for the knowledge-base fallback, no items or no steps', () {
+      expect(
+        otherStepsForChecklist(
+          kbSteps: steps,
+          fromKnowledgeBase: true,
+          items: [item(1)],
+        ),
+        isEmpty,
+      );
+      expect(
+        otherStepsForChecklist(
+          kbSteps: steps,
+          fromKnowledgeBase: false,
+          items: const [],
+        ),
+        isEmpty,
+      );
+      expect(
+        otherStepsForChecklist(
+          kbSteps: const [],
+          fromKnowledgeBase: false,
+          items: [item(1)],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('empty when every step is in the checklist', () {
+      expect(
+        otherStepsForChecklist(
+          kbSteps: steps,
+          fromKnowledgeBase: false,
+          items: [item(1), item(2), item(3), item(4)],
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

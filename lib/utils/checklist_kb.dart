@@ -143,3 +143,42 @@ List<Map<String, Object>> fallbackChecklistFromKb(String kb, {int max = 9}) {
       },
   ];
 }
+
+/// A knowledge-base step: its number in the entry (1 is the first) and text.
+typedef KbStepRef = ({int number, String text});
+
+/// The steps of [kbSteps] whose number is not in [usedSteps], in step order.
+/// Numbers outside 1..N in [usedSteps] are ignored.
+List<KbStepRef> kbStepsNotIn(List<String> kbSteps, Iterable<int> usedSteps) {
+  final used = usedSteps.toSet();
+  return [
+    for (var i = 0; i < kbSteps.length; i++)
+      if (!used.contains(i + 1)) (number: i + 1, text: kbSteps[i]),
+  ];
+}
+
+/// The knowledge-base steps to list as "other steps" under a checklist, or []
+/// when the list would not be reliable:
+/// - [kbSteps] is empty (no detected subcategory, or an entry without steps);
+/// - the checklist came from the knowledge base ([fromKnowledgeBase]);
+/// - there are no items, or any item has no `kbStep` (an older checklist).
+///
+/// Display only: nothing here is saved or counted.
+List<KbStepRef> otherStepsForChecklist({
+  required List<String> kbSteps,
+  required bool fromKnowledgeBase,
+  required List<Map<String, dynamic>> items,
+}) {
+  if (kbSteps.isEmpty || fromKnowledgeBase || items.isEmpty) return const [];
+
+  final used = <int>[];
+  for (final item in items) {
+    final raw = item['kbStep'];
+    final step = raw is num
+        ? raw.toInt()
+        : (raw is String ? int.tryParse(raw) : null);
+    if (step == null) return const [];
+    used.add(step);
+  }
+  return kbStepsNotIn(kbSteps, used);
+}

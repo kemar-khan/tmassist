@@ -54,6 +54,11 @@ class ChecklistService {
   static List<String> safetyNotesFor(String subcategory) =>
       safetyNotesFromKb(_getKnowledgeBase(subcategory));
 
+  /// The numbered Field Procedures of the knowledge-base entry of
+  /// [subcategory], exactly as written there (no AI).
+  static List<String> fieldProceduresFor(String subcategory) =>
+      fieldProceduresFromKb(_getKnowledgeBase(subcategory));
+
   /// The no-AI checklist for [subcategory]: one item per numbered Field
   /// Procedure of its knowledge-base entry (see [fallbackChecklistFromKb]).
   static List<Map<String, Object>> fallbackChecklistFor(String subcategory) =>
