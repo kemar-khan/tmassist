@@ -198,7 +198,7 @@ void main() {
       expect(items.length, 8);
       expect(
         items.first['detail'],
-        'Confirm which service is affected: internet, IPTV or voice',
+        'Confirm the affected service: internet, IPTV or voice',
       );
       expect(items.first['priority'], 'High');
       expect(items.last['priority'], 'Low');
@@ -291,13 +291,9 @@ void main() {
       ]);
     });
 
-    test('pppoe_auth: step 3 uses the username@unifi format', () {
+    test('pppoe_auth: step 3 checks the internet VLAN 500', () {
       final steps = fieldProceduresFromKb(kb('pppoe_auth'));
-      expect(
-        steps[2],
-        'Verify PPPoE username format — TM format: username@unifi or username@streamyx',
-      );
-      expect(steps[2], contains('username@unifi'));
+      expect(steps[2], contains('VLAN 500'));
       // The portal, NOC and RADIUS steps are still there.
       expect(steps.any((s) => s.contains('technician portal')), isTrue);
       expect(

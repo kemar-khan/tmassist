@@ -174,32 +174,31 @@ Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow
 TM WiFi Connectivity — Field Procedures:
 
 Common Causes:
-- Router placed in poor location (behind walls, inside cabinets)
-- 2.4GHz channel congestion from neighbouring WiFi networks
-- Too many devices connected simultaneously
-- Outdated router firmware causing stability issues
-- WiFi password mismatch on customer device
+- RG placed against a wall, on the floor or near metal objects
+- Interference from other 2.4GHz devices, such as DECT phones
+- Too many users, or heavy downloading, on the connection
+- Outdated router firmware or device network driver
+- WLAN radio off (WLAN LED off)
+- Customer device using the wrong Wi-Fi name or password
 
 Required Tools:
-- WiFi analyser app (on smartphone or laptop)
-- Laptop for router admin panel access (192.168.1.1)
-- Cable for wired connection test
+- Ethernet cable for the wired test
 
 Field Procedures:
-1. Test wired LAN connection first — if wired works, confirms issue is WiFi-specific not WAN
-2. Log into router admin panel (192.168.1.1) — check WiFi settings (including viewing or resetting the WiFi password if the customer has forgotten it) and connected devices count
-3. Use WiFi analyser app to scan for channel congestion — switch to least congested channel
-4. Check router firmware version — update to latest TM-approved firmware if outdated
-5. Check router placement — move to open elevated position away from interference sources
-6. Separate 2.4GHz and 5GHz SSIDs — recommend 5GHz for devices within 5 metres
-7. Check maximum connected devices — reboot router if count is abnormally high
-8. Forget and reconnect WiFi on affected device — confirm correct password entered
+1. Check the Wi-Fi name and password, making sure the customer's device is using the correct ones
+2. Run a wired test, connecting a PC directly to the RG with an Ethernet cable, to see whether the problem is the Wi-Fi setup; if wired works, the problem is Wi-Fi
+3. Check the WLAN LED on the RG, where solid green means the radio is on and blinking means data is moving; if it is off, call TMUC to set up the wireless configuration
+4. Check how many users are on the connection, and whether anyone is doing heavy downloading
+5. Restart the PC and RG: switch them off for 30 to 60 seconds, then switch them on again
+6. Reposition the RG or device: move the RG to a central, open spot in the home, off the floor and away from walls and metal objects, or move the device closer to the RG
+7. Reduce interference by avoiding other wireless devices on the 2.4GHz band, such as DECT phones
+8. Update the firmware or driver: update the router firmware or the device's network adaptor driver
+9. If the problem persists, escalate to TMUC, with the results of the wired test and the checks above
 
 Safety Notes:
-- Inform customer before changing WiFi SSID or password
-- Always back up router config before making changes
+- Inform the customer before switching the RG off, as all services drop briefly
 
-Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
+Source: Technical content (wired test, WLAN LED, user count, reboot, RG placement, interference, firmware and driver updates) from the TM UniFi Consumer Service Guide (Residential), Wi-Fi performance advice and router LED table, pages 20 to 22 and 56; the Wi-Fi name and password check, the escalation step and the safety note are general field practice, pending review by the TM collaborator
 ''';
 
       case 'speed_degradation':
@@ -248,28 +247,28 @@ Common Causes:
 - Loose or dirty fibre connector causing micro-interruptions
 - Patch cord bent or crushed
 - Unstable ONU power (adapter or power port)
-- Loose LAN cable between ONU and PG
+- Loose LAN cable between the ONU and the PG
 - Marginal optical power
 
 Required Tools:
 - Optical power meter, fibre inspection scope and cleaning kit
-- Laptop for continuous ping test
+- Laptop or phone for the TM speed test
 
 Field Procedures:
-1. Watch the ONU LEDs during a drop: LINK, AUTH, LAN1 and VOIP
-2. If LINK drops, it is a fibre-side fault: re-seat, inspect and clean both connectors, check for bends
-3. If only LAN1 or the PG WAN drops, check the LAN cable and the PG
-4. Check the power adapter and power port
-5. Measure received power with the power meter (sensitivity -28 dBm)
-6. Run a continuous ping for about 30 minutes and compare against the TM standard: packet loss up to 1%, latency up to 85 ms (general practice for the test)
-7. Replace the patch cord if no other cause is found
-8. If drops continue with a healthy link, escalate with the ping log and drop times
+1. Watch the ONU LEDs: during a drop, note LINK, AUTH, LAN1 and VOIP
+2. Check the fibre side: if LINK drops, it is a fibre-side fault, so re-seat, inspect and clean both connectors, and check for bends
+3. Check the LAN side: if only LAN1 or the PG WAN drops, check the LAN cable and the PG
+4. Check the ONU power: check the power adapter and the power port
+5. Measure the received power: use the power meter, where the ONU sensitivity is -28 dBm
+6. Run the TM speed test: use verify.tm.net.my and compare against the TM standard, which is at least 90% of the plan speed, latency up to 85 ms locally, and packet loss up to 1%
+7. Replace the patch cord: if no other cause is found, replace the patch cord
+8. Escalate with the drop times: if drops continue with a healthy link, escalate with the speed test results and the times of the drops
 
 Safety Notes:
 - Never look into a fibre end-face
 - Note the exact times of each disconnection
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
+Source: Technical content (ONU LED meanings, fibre inspection and cleaning tools, ONU sensitivity, QoS standards and speed test, patch cord replacement) from the TM Training Centre Unifi FTTH modules review deck, slides 15, 23, 30 to 32, 41 to 45, 54 and 61 to 62, and the LAN cable check from the TM UniFi Consumer Service Guide (Residential), router LED table, pages 55 to 56; the escalation step and the safety notes are general field practice, pending review by the TM collaborator
 ''';
 
       case 'lan_connection':
@@ -336,33 +335,27 @@ Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow
 TM Router/Modem Failure — Field Procedures:
 
 Common Causes:
-- Router firmware corruption causing instability
-- Failed LAN port (one or more ports dead)
-- Router overheating causing thermal shutdown
-- Power adapter failure
-- Factory reset wiping configuration
+- RG power supply loose or off, or the Power LED is off
+- RG has crashed and is in recovery mode (Power LED solid orange)
+- WAN LED solid orange: the Internet setup is wrong or the ISP service is down
+- Settings returned to factory defaults after the reset button was pressed
+- Faulty RG
 
 Required Tools:
-- Laptop and spare LAN cable for port testing
-- Multimeter for power adapter check
-- Spare router unit for swap test
-- TM router configuration sheet
+- A different power outlet, to test the power source
 
 Field Procedures:
-1. Check all router indicator LEDs — note which are on/off/blinking
-2. Test each LAN port individually with known-good cable and device
-3. Attempt router admin panel access (192.168.1.1) — if unreachable, router has crashed
-4. Perform router reboot — hold power 10 seconds; wait 3 minutes for full boot
-5. Test power adapter voltage with multimeter — replace if outside rated range
-6. Check router temperature — if extremely hot, allow cooling and retest
-7. If admin accessible but WAN down, re-enter PPPoE credentials and VLAN 500 settings
-8. If unrecoverable, perform unit swap — reconfigure with TM standard settings
+1. Check the RG LEDs (Power, WAN, WLAN and LAN) and note which are on, off or orange
+2. If the Power LED is off, check that the power supply is properly connected, turn the power switch on and try a different power source; check that the RG is on, then wait 45 seconds for a solid green light
+3. If the Power LED is solid orange (RG crashed and in recovery), check the power supply, restart the RG, then wait 45 seconds for a solid green light
+4. If the WAN LED is solid orange, reconfigure the Internet setup on the RG; if it stays orange, call TMUC
+5. If the problem persists after these checks, escalate to TMUC, so that a technical team can check the problem
+6. If the RG is faulty, replace the faulty RG, noting that replacement is free within the 1-year warranty for a manufacturing defect, but the customer pays if the fault is due to a third party or the customer's negligence
 
 Safety Notes:
-- Inform customer before factory reset — all custom settings will be lost
-- Document original configuration before making changes
+- Inform the customer before pressing the reset button, as it restores the router to factory settings
 
-Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
+Source: Technical content (RG LED meanings and resolution steps, reset button, CPE warranty) from the TM UniFi Consumer Service Guide (Residential), pages 49 to 57; the escalation step and the safety note are general field practice, pending review by the TM collaborator
 ''';
 
       case 'cable_damage':
@@ -406,31 +399,27 @@ Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow
 TM PPPoE Authentication Failure — Field Procedures:
 
 Common Causes:
-- Incorrect PPPoE username or password on router
-- TM account suspended due to billing
-- Router WAN type set incorrectly (DHCP instead of PPPoE)
-- Saved credentials corrupted after firmware update
-- TM RADIUS server issue
+- Wrong Internet type or account credentials on the RG (WAN LED solid orange)
+- Internet VLAN not set, or wrong (internet is VLAN 500)
+- Customer account suspended
+- TM-side fault, even though the RG is set up correctly
 
 Required Tools:
-- Laptop for router admin panel access (192.168.1.1)
-- TM technician portal for account status verification
+- The customer's Internet account credentials, from TM
 
 Field Procedures:
-1. Log into router admin panel (192.168.1.1) — navigate to WAN settings
-2. Confirm WAN connection type is PPPoE (not DHCP or Static IP)
-3. Verify PPPoE username format — TM format: username@unifi or username@streamyx
-4. Re-enter PPPoE password manually — do not rely on saved credentials
-5. Check TM account status via technician portal — confirm account is active
-6. Set VLAN ID to 500 for internet WAN — missing VLAN causes authentication failure
-7. If still failing after correct credentials, check for TM RADIUS server issue with NOC
-8. If account suspended, advise customer to contact TM billing
+1. Check the WAN LED on the RG: solid orange means the Internet connection has failed, and green means it is connected
+2. Reconfigure the Internet setup: check the Internet type and enter the account credentials on the RG again
+3. Check the internet VLAN: confirm the internet service uses VLAN 500 (voice 400, internet 500, IPTV 600)
+4. Check the account status: confirm with TMUC or the technician portal that the customer's account is active; if it is suspended, advise the customer to contact TM billing
+5. Check for a server fault: if the credentials and VLAN are correct and the light stays orange, ask the NOC to check for a TM RADIUS server fault
+6. Escalate to TMUC: if the WAN LED stays orange, call TMUC so that a technical team can check the problem
 
 Safety Notes:
 - Never share customer PPPoE credentials outside TM systems
-- Confirm with customer before resetting any credentials
+- Confirm with the customer before resetting any credentials
 
-Source: Current TM field workflow (technician portal, NOC, RADIUS check) as described by the TM R&D collaborator; general practice for the remaining steps; reviewed by a TM collaborator, 30 November 2026
+Source: Technical content (WAN LED meanings, reconfiguring the Internet setup, escalation) from the TM UniFi Consumer Service Guide (Residential), router LED table, pages 50 and 54; service VLAN IDs from the TM Training Centre Unifi FTTH modules review deck; the account status, NOC and RADIUS checks are the current TM field workflow described by the TM R&D collaborator, and the safety notes are general field practice, pending review by the TM collaborator
 ''';
 
       case 'vlan_config':
@@ -449,20 +438,20 @@ Required Tools:
 - TM work order
 
 Field Procedures:
-1. Confirm which service is affected: internet, IPTV or voice
-2. Check the ONU LAN1 LED is white and that LAN1 connects to the PG WAN port
-3. Check the PG WAN and INTERNET LEDs (general practice)
-4. Verify the VLAN for the affected service: internet 500, IPTV 600, voice 400
-5. For IPTV, confirm the STB is connected to PG LAN4
-6. For voice, confirm the phone is on ONU TEL1 or TEL2 and the VOIP LED is white
-7. Reboot in order: ONU, then PG, then STB (general practice)
-8. If LINK and AUTH are on but there is still no service, call the FTC to check the service VLAN on the ONU and OLT
+1. Confirm the affected service: internet, IPTV or voice
+2. Check the ONU LAN1 link: confirm the ONU LAN1 LED is white and that LAN1 connects to the PG WAN port
+3. Check the PG WAN LED: green means the Internet port is connected, and orange means the Internet connection has failed
+4. Verify the service VLAN: internet 500, IPTV 600, voice 400
+5. Check the STB port for IPTV: confirm the STB is connected to the PG red LAN port, LAN4
+6. Check the phone port for voice: confirm the phone is on ONU TEL1 or TEL2 and the VOIP LED is white
+7. Restart the ONU and PG: restart the ONU and wait for the LINK, AUTH and VOIP LEDs, then restart the PG and wait 45 seconds for a solid green light
+8. Escalate to the FTC: if LINK and AUTH are on but there is still no service, call the FTC to check the service VLAN on the ONU and OLT
 
 Safety Notes:
 - Changing VLAN settings causes a brief outage, so inform the customer first
 - Record the original settings before changing them
 
-Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
+Source: Technical content (service VLAN IDs, ONU LED meanings and ports, reboot, fault flow) from the TM Training Centre Unifi FTTH modules review deck, slides 8 to 9, 53 to 54, 57, 63 and 66 to 67; the PG WAN LED, LAN4 and red LAN port for the STB, and the PG restart wait from the TM UniFi Consumer Service Guide (Residential), router LED table, pages 50 to 53 and 56 to 57; the safety notes are general field practice, pending review by the TM collaborator
 ''';
 
       case 'voip_issue':
@@ -502,6 +491,7 @@ TM General Service Request - Standard Procedures:
 
 Common Causes:
 - Request is not a clear technical fault (account, billing, package, installation or relocation)
+- Some websites or apps do not open while the connection works (not a documented TM fault)
 - Fault is not yet identified and needs systematic isolation
 - Request details are unclear or incomplete
 
@@ -523,7 +513,7 @@ Safety Notes:
 - Follow TM field safety guidelines at all times
 - Do not access street cabinets without proper authorisation
 
-Source: General field practice; non-fault guidance reviewed by a TM collaborator, 30 November 2026
+Source: Technical checks (physical connections, ONU and gateway LED status) from the TM Training Centre Unifi FTTH modules review deck, slides 53 to 54, and the TM UniFi Consumer Service Guide (Residential), router LED table, pages 50 to 57; the intake, escalation and non-fault guidance are general field practice, reviewed by a TM collaborator, 30 November 2026, except the websites-and-apps cause, which is pending review by the TM collaborator
 ''';
     }
   }
