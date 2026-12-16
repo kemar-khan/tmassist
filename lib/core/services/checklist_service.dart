@@ -260,7 +260,7 @@ Field Procedures:
 3. Check the LAN side: if only LAN1 or the PG WAN drops, check the LAN cable and the PG
 4. Check the ONU power: check the power adapter and the power port
 5. Measure the received power: use the power meter, where the ONU sensitivity is -28 dBm
-6. Run the TM speed test: use verify.tm.net.my and compare against the TM standard, which is at least 90% of the plan speed, latency up to 85 ms locally, and packet loss up to 1%
+6. Run the TM speed test: use the TM speed test tool and compare against the TM standard, which is at least 90% of the plan speed, latency up to 85 ms locally, and packet loss up to 1%
 7. Replace the patch cord: if no other cause is found, replace the patch cord
 8. Escalate with the drop times: if drops continue with a healthy link, escalate with the speed test results and the times of the drops
 

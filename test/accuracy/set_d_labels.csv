@@ -12,7 +12,7 @@ D10,"wifi ok but the whole internet line cut off few times a day especially at n
 D11,"TM modem cannot switch on, I pressed the power button many times, nothing happens",Hardware,ont_failure,,,"1,2,3","4,5,6",No power
 D12,"Box TM bunyi tik lepas tu mati, power adapter panas sangat",Hardware,ont_failure,,,"2,3","5,6",Malay; adapter fault
 D13,"My own TP-Link router keeps restarting by itself, but when I plug laptop straight to the TM box internet works",Hardware,router_failure,,,,,Customer's own router
-D14,"The LAN ports on my router suddenly stopped working, PC with cable no internet but wifi from the same router is fine",Hardware,router_failure,cable_damage,,,,LAN ports vs cable
+D14,"The LAN ports on my router suddenly stopped working, PC with cable no internet but wifi from the same router is fine",Hardware,router_failure,"cable_damage,lan_connection",,,,LAN ports vs cable
 D15,"The fibre cable from the wall to the modem got bent when we moved the cabinet, now internet down",Hardware,cable_damage,fiber_loss,,,,Physical damage to patch cord
 D16,"kucing gigit wayar putih yang masuk modem, sekarang internet tak ada",Hardware,cable_damage,fiber_loss,,,,"Malay; cat bit the cable, no keyword 'kabel rosak'"
 D17,Router shows PPPoE authentication failed. I reset the router last night and now cannot connect,Software,pppoe_auth,,,,,Standard PPPoE
