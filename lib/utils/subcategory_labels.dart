@@ -12,7 +12,7 @@ const subcategoryNames = <String, String>{
   'wifi_issue': 'Wi-Fi issue',
   'router_failure': 'Router failure',
   'pppoe_auth': 'Login / authentication',
-  'dns_issue': 'DNS / website access',
+  'lan_connection': 'LAN / wired connection',
   'general': 'General service request',
 };
 

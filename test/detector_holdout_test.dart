@@ -28,7 +28,7 @@ const List<HoldoutRow> holdoutRows = [
   (
     'Cannot access Netflix and YouTube but WhatsApp works',
     'Network',
-    'dns_issue',
+    'general',
   ),
   ('ONU green light but AUTH light is off', 'Network', 'onu_auth_failure'),
   (

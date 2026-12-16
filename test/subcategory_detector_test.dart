@@ -93,7 +93,7 @@ void main() {
       14,
       "Some websites won't open but others are fine. Subang Jaya.",
       'Network',
-      {'dns_issue'},
+      {'general'},
     ),
     (
       15,
@@ -174,7 +174,7 @@ void main() {
       expect(run('tellers', 'Other').subcategory, 'general');
       expect(run('dnsx', 'Other').subcategory, 'general');
       // The same words as whole words do count.
-      expect(run('dns problem', 'Other').subcategory, 'dns_issue');
+      expect(run('dns problem', 'Other').subcategory, 'general');
       expect(run('the ont is faulty', 'Other').subcategory, 'ont_failure');
     });
 
@@ -270,7 +270,7 @@ void main() {
       expect(run('kabel rosak', 'Other').subcategory, 'cable_damage');
       expect(run('putus-putus', 'Other').subcategory, 'intermittent');
       expect(run('lampu merah', 'Other').subcategory, 'fiber_loss');
-      expect(run('laman web tak boleh buka', 'Other').subcategory, 'dns_issue');
+      expect(run('laman web tak boleh buka', 'Other').subcategory, 'general');
       expect(run('tiada kuasa pada modem', 'Other').subcategory, 'ont_failure');
       expect(run('siaran tv tiada', 'Other').subcategory, 'vlan_config');
     });
@@ -278,7 +278,7 @@ void main() {
     test('the title counts as well as the description', () {
       expect(
         run('please help', 'Other', title: 'DNS problem').subcategory,
-        'dns_issue',
+        'general',
       );
     });
 
@@ -368,17 +368,33 @@ void main() {
     });
 
     test('new dns phrases: some / certain sites, some apps', () {
-      expect(run('some sites not opening', 'Network').subcategory, 'dns_issue');
+      expect(run('some sites not opening', 'Network').subcategory, 'general');
       expect(
         run('certain sites will not load', 'Other').subcategory,
-        'dns_issue',
+        'general',
       );
       expect(
         run('some apps will not load', 'Network').subcategory,
-        'dns_issue',
+        'general',
       );
       // No app or site names were added as terms.
       expect(run('Netflix will not load', 'Network').subcategory, 'general');
+    });
+
+    test('wired connection phrases -> lan_connection', () {
+      expect(
+        run('LAN light is off on my PC', 'Hardware').subcategory,
+        'lan_connection',
+      );
+      expect(
+        run('ethernet cable not detected on laptop', 'Other').subcategory,
+        'lan_connection',
+      );
+      expect(
+        run('kabel lan tak connect pada pc', 'Other').subcategory,
+        'lan_connection',
+      );
+      expect(run('lan port not working', 'Other').subcategory, 'lan_connection');
     });
 
     test('lights-off phrases -> ont_failure', () {

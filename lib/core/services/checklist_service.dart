@@ -272,6 +272,34 @@ Safety Notes:
 Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; the latency and packet-loss thresholds are also from the TROS Part III-A technical specification; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
 ''';
 
+      case 'lan_connection':
+        return '''
+TM Unifi Wired Device or STB Not Connecting — Field Procedures:
+
+Common Causes:
+- LAN cable not connected or loose between the router (PG) and the PC or STB
+- PC or STB is switched off
+- Faulty LAN port on the router (PG)
+- Faulty Ethernet port or cable on the PC or STB
+
+Required Tools:
+- Known-good RJ45 (Ethernet) cable
+- PC or laptop for a connection test
+
+Field Procedures:
+1. Check the PG LAN LED for the port in use: solid green means a device is connected, blinking green means data is moving, and off means no connection
+2. Check that the PC or STB is switched on
+3. Check the cable from the PG to the PC or STB at both ends
+4. Connect the PC to a blue LAN port on the PG and the STB to the red LAN port
+5. If the LAN LED is still off, replace the cable with a known-good one
+6. If the LAN LED is still off after the cable is replaced, escalate with the port, cable and device that were tested
+
+Safety Notes:
+- Inform the customer before unplugging cables, as service on that device drops briefly
+
+Source: Technical content (LAN LED meanings, port colours, cable checks) from the TM UniFi Consumer Service Guide (Residential), router LAN indicator table and port connections, pages 50 to 51 and 56 to 57; the escalation step and the safety note are general field practice, pending review by the TM collaborator
+''';
+
       // HARDWARE SUBCATEGORIES
       case 'ont_failure':
         return '''
@@ -462,37 +490,6 @@ Safety Notes:
 - Inform the customer before rebooting the ONU, as internet drops briefly
 
 Source: Technical content (LED meanings, VLAN IDs, ports, thresholds, fault flow) from the TM Training Centre Unifi FTTH modules review deck; safety reminders are general field-safety practice; the extra safety and procedure lines were reviewed by a TM collaborator, 30 November 2026.
-''';
-
-      case 'dns_issue':
-        return '''
-TM DNS Resolution Failure — Field Procedures:
-
-Common Causes:
-- TM default DNS servers unresponsive or slow
-- Router DNS settings overridden to non-functional address
-- DNS cache corruption on router or device
-- Firewall blocking DNS queries on port 53
-- ISP-level DNS filtering causing selective failures
-
-Required Tools:
-- Laptop with command prompt for ping and nslookup
-- Router admin panel access (192.168.1.1)
-
-Field Procedures:
-1. Test IP connectivity — ping 8.8.8.8; if this works, internet is up but DNS is the issue
-2. Test DNS resolution — ping google.com; failure with successful IP ping confirms DNS fault
-3. Run nslookup google.com — check which DNS server is queried and response time
-4. Log into router admin — note current primary and secondary DNS addresses
-5. Temporarily set the DNS on the test device or router to a public DNS, for example 8.8.8.8, to confirm DNS is the cause — do not leave it changed
-6. Flush DNS cache — reboot router and run ipconfig /flushdns on Windows laptop
-7. Test browsing with the temporary DNS — confirm websites load, then restore the original DNS setting and record the result for escalation
-8. If specific websites still fail, check firewall rules blocking port 53 UDP/TCP
-
-Safety Notes:
-- Note the original DNS addresses before any test and restore them afterwards
-
-Source: General field practice, reviewed by a TM collaborator, 30 November 2026; not from the TM training deck
 ''';
 
       // DEFAULT / OTHER

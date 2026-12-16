@@ -234,7 +234,7 @@ void main() {
         'pppoe_auth',
         'vlan_config',
         'voip_issue',
-        'dns_issue',
+        'lan_connection',
         'general',
       ]) {
         for (final note in ChecklistService.safetyNotesFor(id)) {
@@ -258,7 +258,7 @@ void main() {
       'pppoe_auth',
       'vlan_config',
       'voip_issue',
-      'dns_issue',
+      'lan_connection',
     ];
     // The default entry is what any other id returns.
     const all = [...twelve, 'general'];
@@ -284,30 +284,10 @@ void main() {
       }
     });
 
-    test('dns_issue: DNS is only changed temporarily, and restored', () {
-      final entry = kb('dns_issue');
-      final steps = fieldProceduresFromKb(entry);
-      expect(steps.length, 8);
-
-      // Step 5 is temporary and says not to leave it changed.
-      expect(steps[4], contains('Temporarily'));
-      expect(steps[4], contains('do not leave it changed'));
-      expect(steps.any((s) => s.startsWith('Change primary DNS')), isFalse);
-
-      // 8.8.8.8 appears only in steps 1 and 5.
-      final withIp = [
-        for (var i = 0; i < steps.length; i++)
-          if (steps[i].contains('8.8.8.8')) i + 1,
-      ];
-      expect(withIp, [1, 5]);
-      expect('8.8.8.8'.allMatches(entry).length, 2);
-
-      // Step 7 restores the original setting.
-      expect(steps[6], contains('restore the original DNS setting'));
-
-      // The safety note is the restore line.
-      expect(ChecklistService.safetyNotesFor('dns_issue'), [
-        'Note the original DNS addresses before any test and restore them afterwards',
+    test('lan_connection: numbered field procedures and the safety note', () {
+      expect(fieldProceduresFromKb(kb('lan_connection')), isNotEmpty);
+      expect(ChecklistService.safetyNotesFor('lan_connection'), [
+        'Inform the customer before unplugging cables, as service on that device drops briefly',
       ]);
     });
 

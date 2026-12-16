@@ -16,7 +16,7 @@ const classifiableSubcategories = <String>[
   'pppoe_auth',
   'vlan_config',
   'voip_issue',
-  'dns_issue',
+  'lan_connection',
   'general',
 ];
 

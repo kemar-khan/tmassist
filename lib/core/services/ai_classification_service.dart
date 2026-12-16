@@ -28,13 +28,13 @@ You are an AI assistant for TM (Telekom Malaysia). Classify the customer ticket 
 - speed_degradation: The internet works but is slower than the plan. Causes: weak optical link, a shared PON port, or a poor LAN cable between the ONU and the premise gateway.
 - intermittent: The connection keeps dropping and coming back. Causes: loose or dirty connectors, a bent patch cord, or unstable ONU power.
 - ont_failure: The ONU/ONT has no power or a hardware fault. Causes: faulty power adapter or power port, or a faulty unit.
-- router_failure: The customer's own router or modem is faulty. Causes: firmware corruption, dead LAN ports, overheating, or a wiped configuration.
-- cable_damage: A physically damaged fibre patch cord, connector, fibre wall socket or LAN cable (kinked, crushed, loose or scratched).
+- router_failure: The customer's own router or modem is faulty. Causes: no power or a crashed router, the WAN or Wi-Fi light off, or a wiped configuration after a reset.
+- cable_damage: A physically damaged fibre patch cord, connector, fibre wall socket, or the LAN cable between the ONU and the router (kinked, crushed, loose or scratched).
 - pppoe_auth: The internet login fails. Causes: wrong PPPoE username or password on the router, a suspended account, or the wrong WAN type.
 - vlan_config: IPTV, TV box or service VLAN problems (voice 400, internet 500, IPTV 600). Causes: wrong service VLAN, or the STB on the wrong port.
 - voip_issue: The home phone or voice service is faulty. Causes: VoIP not configured on the ONU, the phone on the wrong port, or the voice VLAN wrong.
-- dns_issue: Some websites or apps do not open while the connection works. Causes: unresponsive DNS servers, wrong DNS settings on the router, or a firewall blocking DNS.
-- general: Billing, account, package, installation or relocation requests, or an issue that is not a clear technical fault or is too unclear to place.
+- lan_connection: A wired PC or the STB does not connect to the router (LAN light off, no wired connection). Causes: a loose or faulty LAN cable between the router and the device, the device switched off, or a faulty LAN port on the router or the device.
+- general: Billing, account, package, installation or relocation requests, websites or apps that do not open while the connection works, or an issue that is not a clear technical fault or is too unclear to place.
 
 === TICKET ===
 Category (hint only): $category

@@ -28,7 +28,7 @@ If the input is random words, gibberish, or completely unrelated to any service 
 Your job is to extract the following fields:
 - isRelevant: "true" if the input is a valid issue description, "false" if it is gibberish or irrelevant
 - category: must be exactly one of "Network", "Hardware", "Software", "Other", using these definitions:
-    * Network: no internet, red light or LOS, slow or unstable internet, frequent disconnections, wifi coverage or weak wifi signal, a forgotten or wrong Wi-Fi password, or devices that cannot join the Wi-Fi.
+    * Network: no internet, red light or LOS, slow or unstable internet, frequent disconnections, wifi coverage or weak wifi signal, a forgotten or wrong Wi-Fi password, or devices that cannot join the Wi-Fi, or a wired PC or STB not connecting to the router (LAN light off).
     * Hardware: modem, ONU, router or TV box not powering on, dead or damaged devices, damaged cables, ports or connectors, loose or broken parts.
     * Software: TV or IPTV problems (no signal on the TV box, channels not loading), home phone or voice problems (no dial tone, cannot make or receive calls), websites not opening or DNS problems, PPPoE (internet login) username or password problems, account login problems, service or VLAN configuration.
     * Other: relevant service requests that are not a technical fault, such as billing or account enquiries, new installation or relocation, package changes, or general questions.

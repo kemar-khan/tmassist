@@ -14,7 +14,7 @@ void main() {
     test('only the same subcategory, at most 3, input order kept', () {
       final s = chooseSimilarCases(
         [
-          c('a', 'dns_issue'),
+          c('a', 'lan_connection'),
           c('b', 'fiber_loss'),
           c('c', 'fiber_loss'),
           c('d', 'fiber_loss'),
@@ -29,7 +29,7 @@ void main() {
     test('no same-category fill-in: other subcategories are never used', () {
       final s = chooseSimilarCases(
         [
-          c('a', 'dns_issue'),
+          c('a', 'lan_connection'),
           c('b', 'fiber_loss'),
           c('c', null),
           c('d', 'wifi_issue'),
@@ -42,7 +42,7 @@ void main() {
 
     test('none qualify: empty, so the prompt has no past-cases section', () {
       final s = chooseSimilarCases(
-        [c('a', 'dns_issue'), c('b', null), c('c', 'wifi_issue')],
+        [c('a', 'lan_connection'), c('b', null), c('c', 'wifi_issue')],
         currentSubcategory: 'fiber_loss',
         currentTicketId: 'cur',
       );
@@ -55,7 +55,7 @@ void main() {
           c('a', 'fiber_loss', notes: 'ok'),
           c('b', 'fiber_loss', notes: 'ok'),
           c('c', 'fiber_loss'),
-          c('d', 'dns_issue'),
+          c('d', 'lan_connection'),
         ],
         currentSubcategory: 'fiber_loss',
         currentTicketId: 'cur',

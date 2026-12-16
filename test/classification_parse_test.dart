@@ -47,7 +47,7 @@ void main() {
     test('an unknown confidence is rejected', () {
       expect(
         parseClassificationResponse(
-          '{"subcategory":"dns_issue","confidence":"certain","reason":"x"}',
+          '{"subcategory":"lan_connection","confidence":"certain","reason":"x"}',
         ),
         isNull,
       );
@@ -59,7 +59,7 @@ void main() {
         isNull,
       );
       expect(
-        parseClassificationResponse('{"subcategory":"dns_issue"}'),
+        parseClassificationResponse('{"subcategory":"lan_connection"}'),
         isNull,
       );
       expect(
@@ -84,15 +84,15 @@ void main() {
 
     test('a missing reason is allowed and becomes null', () {
       final r = parseClassificationResponse(
-        '{"subcategory":"dns_issue","confidence":"high"}',
+        '{"subcategory":"lan_connection","confidence":"high"}',
       );
-      expect(r?.subcategory, 'dns_issue');
+      expect(r?.subcategory, 'lan_connection');
       expect(r?.reason, isNull);
     });
 
     test('a very long reason is shortened', () {
       final r = parseClassificationResponse(
-        '{"subcategory":"dns_issue","confidence":"high",'
+        '{"subcategory":"lan_connection","confidence":"high",'
         '"reason":"${'word ' * 200}"}',
       );
       expect(r!.reason!.length, lessThanOrEqualTo(241));
