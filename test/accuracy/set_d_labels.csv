@@ -21,8 +21,8 @@ D19,"Unifi TV box stuck at loading screen, channels not available, internet work
 D20,"Saya tukar router sendiri, internet ok tapi Unifi TV tak keluar siaran langsung",Software,vlan_config,,,,,Malay; own router breaks IPTV VLAN
 D21,"Home phone no dial tone since this morning, internet still okay. Contact 03-7956 1234",Software,voip_issue,,03-7956 1234,,,Landline phone number present
 D22,Can receive calls on the house phone but cannot make outgoing calls,Software,voip_issue,,,,,No 'dial tone' keyword
-D23,"Some websites like Shopee and my bank cannot open, but YouTube and WhatsApp are fine",Software,dns_issue,,,,,Partial sites
-D24,Browser keep showing DNS_PROBE_FINISHED_NXDOMAIN for some sites,Software,dns_issue,,,,,Technical error text
+D23,"I connected the LAN cable to my PC, but it still can't access the internet. It keeps showing that there's no network connection.",Network,lan_connection,,,,,Wired PC no connection
+D24,"My TV box isn't getting any internet connection. I've already plugged in the Ethernet cable, but it still shows offline.",Network,lan_connection,,,,,STB wired offline
 D25,"I am moving house next month to Bangi, how to transfer my Unifi line?",Other,general,,,,,Relocation request
 D26,"Please explain my bill this month, why there is extra charge RM30",Other,general,,,,,Billing
 D27,I want to apply new Unifi installation for my shop. Call me 019-876 5432,Other,general,,019-876 5432,,,New installation; phone number present
