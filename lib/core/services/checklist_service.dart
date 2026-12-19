@@ -11,6 +11,9 @@ import '../../utils/checklist_kb.dart';
 import '../../utils/checklist_parse.dart';
 import '../config/timeouts.dart';
 import '../config/ai_config.dart';
+import '../config/rag_config.dart';
+import '../../utils/rag_logic.dart';
+import 'rag_checklist_service.dart';
 
 /// TEMP-DEBUG [CHECKLIST] output: the text sent to Gemini and what comes back.
 /// Printed only in debug builds, in pieces so long responses are not cut off.
@@ -75,6 +78,11 @@ class ChecklistService {
   /// The subcategory the latest call used, and its source (saved as
   /// `detectedSubcategory`, `detectedConfidence`, `classificationSource`).
   ClassificationDecision? lastDecision;
+
+  /// The RAG result of the latest [generateChecklist] call, or null when the
+  /// RAG checklist was not used or failed (saved as `ragProblem`,
+  /// `ragCovered`, `ragPages`, `ragRemovedSteps`).
+  RagChecklist? lastRag;
 
   final AiClassificationService _classifier = AiClassificationService();
 
@@ -633,6 +641,33 @@ Source: Technical checks (physical connections, ONU and gateway LED status) from
     lastUsedFallback = false;
     lastAiClassification = null;
     lastDecision = null;
+    lastRag = null;
+
+    // RAG: the checklist comes from the TM pages. The keyword detector still
+    // runs (local, no AI) for the safety notes; the AI classification and the
+    // past-cases lookup are not used.
+    if (useRag) {
+      final detected = _detectSubcategory(category, title, description);
+      final detection = lastDetection!;
+      lastDecision = ClassificationDecision(
+        subcategory: detection.subcategory,
+        confidence: detection.confidence,
+        source: 'rule',
+      );
+      try {
+        final rag = await RagChecklistService().generate(
+          title: title,
+          description: description,
+        );
+        lastRag = rag;
+        return rag.items;
+      } catch (e, st) {
+        _dbg('[RAG] ERROR in generateChecklist: $e');
+        _dbg('[RAG] STACK $st');
+        lastUsedFallback = true;
+        return fallbackChecklistFromKb(_getKnowledgeBase(detected));
+      }
+    }
 
     // Step 4: Classify into subcategory. The keyword detector always runs
     // (local and free); Gemini's answer wins when it is valid.

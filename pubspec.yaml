@@ -81,6 +81,7 @@ flutter:
     - assets/images/customer_icon.png
     - assets/images/technician_icon.png
     - assets/images/splash_logo.png
+    - assets/rag/rag_index.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

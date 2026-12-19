@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../core/config/rag_config.dart';
 import '../../core/services/checklist_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../utils/checklist_toggle.dart';
@@ -232,6 +233,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final rule = service.lastDetection;
     final decision = service.lastDecision;
     final ai = service.lastAiClassification;
+    final rag = service.lastRag;
     batch.update(db.collection('tickets').doc(widget.ticketId), {
       'checklistItems': items,
       'checklistDone': donelist,
@@ -250,8 +252,22 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
         'ruleSubcategory': rule.subcategory,
         'ruleConfidence': rule.confidence,
       },
-      // Tells the screen to show the "AI unavailable" note.
-      'checklistSource': service.lastUsedFallback ? 'knowledge_base' : 'ai',
+      // `knowledge_base` shows the "AI unavailable" note; `rag` is a checklist
+      // made from the TM documents.
+      'checklistSource': service.lastUsedFallback
+          ? 'knowledge_base'
+          : (rag != null ? 'rag' : 'ai'),
+      if (rag != null) ...{
+        'ragProblem': rag.problem,
+        'ragCovered': rag.covered,
+        'ragPages': rag.pages,
+        'ragRemovedSteps': rag.removedSteps,
+      } else ...{
+        'ragProblem': FieldValue.delete(),
+        'ragCovered': FieldValue.delete(),
+        'ragPages': FieldValue.delete(),
+        'ragRemovedSteps': FieldValue.delete(),
+      },
       'updatedAt': FieldValue.serverTimestamp(),
     });
     if (draftSnap.exists) {
@@ -402,6 +418,9 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           detectedSubcategory: (data['detectedSubcategory'] ?? '').toString(),
           detectedConfidence: (data['detectedConfidence'] ?? '').toString(),
           fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
+          isRag: data['checklistSource'] == 'rag',
+          ragProblem: (data['ragProblem'] ?? '').toString(),
+          ragCovered: data['ragCovered'] != false,
           classificationSource: (data['classificationSource'] ?? '').toString(),
           aiReason: (data['aiReason'] ?? '').toString(),
           otherSteps: otherStepsForChecklist(
@@ -459,6 +478,16 @@ class ChecklistView extends StatelessWidget {
   final String classificationSource;
   final String aiReason;
 
+  /// True for a checklist made from the TM documents (`checklistSource ==
+  /// 'rag'`). [ragProblem] is the problem the documents matched, and
+  /// [ragCovered] is false when they do not cover it.
+  final bool isRag;
+  final String ragProblem;
+  final bool ragCovered;
+
+  /// Whether the safety notes were confirmed by the TM collaborator.
+  final bool notesReviewed;
+
   /// The safety notes of the detected knowledge-base entry (none for older
   /// tickets), shown exactly as written there.
   final List<String> safetyNotes;
@@ -489,6 +518,10 @@ class ChecklistView extends StatelessWidget {
     this.fromKnowledgeBase = false,
     this.classificationSource = '',
     this.aiReason = '',
+    this.isRag = false,
+    this.ragProblem = '',
+    this.ragCovered = true,
+    this.notesReviewed = safetyNotesReviewed,
     this.safetyNotes = const [],
     this.otherSteps = const [],
     required this.onToggle,
@@ -548,15 +581,27 @@ class ChecklistView extends StatelessWidget {
                 onGenerate: onGenerate,
               )
             else ...[
-              if (basedOn != null) ...[
+              if (isRag || basedOn != null) ...[
                 _BasedOnCard(
-                  info: basedOn,
-                  source: classificationSource,
-                  why: why,
+                  info: isRag
+                      ? (
+                          title: ragProblem.isEmpty
+                              ? 'Reported problem'
+                              : ragProblem,
+                          level: null,
+                        )
+                      : basedOn!,
+                  source: isRag
+                      ? (ragCovered ? 'rag' : 'rag-none')
+                      : classificationSource,
+                  why: isRag ? null : why,
                 ),
                 const SizedBox(height: AppSpacing.s4),
                 if (safetyNotes.isNotEmpty) ...[
-                  _SafetyNotesBox(notes: safetyNotes),
+                  _SafetyNotesBox(
+                    notes: safetyNotes,
+                    reviewed: isRag && notesReviewed,
+                  ),
                   const SizedBox(height: AppSpacing.s4),
                 ],
                 if (fromKnowledgeBase) ...[
@@ -573,12 +618,15 @@ class ChecklistView extends StatelessWidget {
                   priority: items[i]['priority']?.toString() ?? 'Medium',
                   estimatedTime:
                       items[i]['estimatedTime']?.toString() ?? '10 mins',
+                  expected: items[i]['expected']?.toString() ?? '',
+                  ifFailed: items[i]['ifFailed']?.toString() ?? '',
+                  source: items[i]['source']?.toString() ?? '',
                   isDone: i < done.length ? done[i] : false,
                   onToggle: () =>
                       onToggle(i, !(i < done.length ? done[i] : false)),
                 ),
               ],
-              if (otherSteps.isNotEmpty) ...[
+              if (otherSteps.isNotEmpty && !isRag) ...[
                 const SizedBox(height: AppSpacing.s4),
                 _OtherStepsSection(steps: otherSteps),
               ],
@@ -829,6 +877,12 @@ class _ChecklistItemCard extends StatelessWidget {
   final bool isDone;
   final VoidCallback onToggle;
 
+  /// From a checklist made from the TM documents; all empty for older and
+  /// fallback checklists, which look as they always did.
+  final String expected;
+  final String ifFailed;
+  final String source;
+
   const _ChecklistItemCard({
     super.key,
     required this.title,
@@ -837,6 +891,9 @@ class _ChecklistItemCard extends StatelessWidget {
     required this.estimatedTime,
     required this.isDone,
     required this.onToggle,
+    this.expected = '',
+    this.ifFailed = '',
+    this.source = '',
   });
 
   @override
@@ -928,14 +985,16 @@ class _ChecklistItemCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.s2),
-                      _Pill(
-                        label: priority,
-                        foreground: priorityFg,
-                        background: priorityBg,
-                        vertical: 2,
-                        horizontal: AppSpacing.s2,
-                      ),
+                      if (source.isEmpty) ...[
+                        const SizedBox(width: AppSpacing.s2),
+                        _Pill(
+                          label: priority,
+                          foreground: priorityFg,
+                          background: priorityBg,
+                          vertical: 2,
+                          horizontal: AppSpacing.s2,
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: AppSpacing.s1),
@@ -945,12 +1004,34 @@ class _ChecklistItemCard extends StatelessWidget {
                       color: isDone ? AppColors.inkFaint : AppColors.inkMuted,
                     ),
                   ),
+                  if (expected.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      'Expected: $expected',
+                      style: AppText.body.copyWith(
+                        color: isDone ? AppColors.inkFaint : AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                  if (ifFailed.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      'If not: $ifFailed',
+                      style: AppText.body.copyWith(
+                        color: isDone ? AppColors.inkFaint : AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.s2),
                   Row(
                     children: [
-                      const ExcludeSemantics(
+                      ExcludeSemantics(
                         child: Icon(
-                          Icons.access_time_rounded,
+                          source.isEmpty
+                              ? Icons.access_time_rounded
+                              : (source == 'TMAssist system rule'
+                                    ? Icons.settings_outlined
+                                    : Icons.description_outlined),
                           size: 16,
                           color: AppColors.inkMuted,
                         ),
@@ -958,7 +1039,7 @@ class _ChecklistItemCard extends StatelessWidget {
                       const SizedBox(width: AppSpacing.s1),
                       Expanded(
                         child: Text(
-                          estimatedTime,
+                          source.isEmpty ? estimatedTime : source,
                           style: AppText.caption.copyWith(
                             color: AppColors.inkMuted,
                           ),
@@ -1032,6 +1113,8 @@ class _BasedOnCardState extends State<_BasedOnCard> {
                 Text(switch (widget.source) {
                   'ai' => 'AI classification',
                   'rule' => 'Keyword match',
+                  'rag' => 'Generated by AI from TM documents',
+                  'rag-none' => 'TM documents checked',
                   _ => 'Based on',
                 }, style: AppText.caption.copyWith(color: AppColors.inkMuted)),
                 Text(
@@ -1375,7 +1458,10 @@ class _AiUnavailableBanner extends StatelessWidget {
 class _SafetyNotesBox extends StatelessWidget {
   final List<String> notes;
 
-  const _SafetyNotesBox({required this.notes});
+  /// Adds "Reviewed by TM collaborator" under the title.
+  final bool reviewed;
+
+  const _SafetyNotesBox({required this.notes, this.reviewed = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1409,6 +1495,14 @@ class _SafetyNotesBox extends StatelessWidget {
               ),
             ],
           ),
+          if (reviewed)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s1),
+              child: Text(
+                'Reviewed by TM collaborator',
+                style: AppText.caption.copyWith(color: AppColors.inkMuted),
+              ),
+            ),
           for (final note in notes) ...[
             const SizedBox(height: AppSpacing.s2),
             // The bullet sits in its own column, so wrapped lines line up.
