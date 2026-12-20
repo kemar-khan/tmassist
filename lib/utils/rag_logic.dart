@@ -39,6 +39,7 @@ class RagIndex {
     required this.genModel,
     required this.dim,
     required this.topK,
+    required this.maxGap,
     required this.minScore,
     required this.prompt,
     required this.generationConfig,
@@ -50,6 +51,7 @@ class RagIndex {
     genModel: json['genModel'] as String,
     dim: json['dim'] as int,
     topK: json['topK'] as int,
+    maxGap: json['maxGap'] as int,
     minScore: (json['minScore'] as num).toDouble(),
     prompt: json['prompt'] as String,
     generationConfig: json['generationConfig'] as Map<String, dynamic>,
@@ -63,6 +65,9 @@ class RagIndex {
   final String genModel;
   final int dim;
   final int topK;
+
+  /// Pages between two found pages at most this far apart are also used.
+  final int maxGap;
   final double minScore;
   final String prompt;
   final Map<String, dynamic> generationConfig;
@@ -114,17 +119,29 @@ List<RagHit> topHits(RagIndex index, List<double> query) {
   return hits.take(index.topK).toList();
 }
 
-/// The hits plus the page before and after each one, because a procedure can
-/// continue on the next page. In document order.
+/// The hits, the page before and after each one, and the pages between two
+/// nearby hits, because a procedure can continue over several pages. In
+/// document order.
 List<RagChunk> withNeighbours(RagIndex index, List<RagHit> hits) {
-  final ids = <String>{};
+  final found = <String, List<int>>{};
   for (final hit in hits) {
     final id = hit.chunk.id;
-    final page = int.parse(id.substring(1));
-    for (final p in [page - 1, page, page + 1]) {
-      ids.add('${id[0]}$p');
-    }
+    found.putIfAbsent(id[0], () => []).add(int.parse(id.substring(1)));
   }
+
+  final ids = <String>{};
+  found.forEach((doc, numbers) {
+    numbers.sort();
+    for (var i = 0; i < numbers.length; i++) {
+      final page = numbers[i];
+      ids.addAll(['$doc${page - 1}', '$doc$page', '$doc${page + 1}']);
+      if (i + 1 < numbers.length && numbers[i + 1] - page <= index.maxGap) {
+        for (var p = page; p < numbers[i + 1]; p++) {
+          ids.add('$doc$p');
+        }
+      }
+    }
+  });
   return [
     for (final chunk in index.chunks)
       if (ids.contains(chunk.id)) chunk,
@@ -142,15 +159,45 @@ String buildRagPrompt(RagIndex index, List<RagChunk> pages, String ticket) {
 
 final _notWord = RegExp(r'[^\p{L}\p{N}_]+', unicode: true);
 
-/// Lower case, with punctuation and line breaks turned into single spaces.
-String normalizeForMatch(String text) =>
-    text.toLowerCase().replaceAll(_notWord, ' ').trim();
+final _router = RegExp(r'\brouter\b');
+
+/// Lower case, with punctuation and line breaks turned into single spaces. TM
+/// calls the router the RG, so both words count as the same.
+String normalizeForMatch(String text) => text
+    .toLowerCase()
+    .replaceAll(_notWord, ' ')
+    .trim()
+    .replaceAll(_router, 'rg');
+
+/// True if at least 80% of [evidence] is in [text] in runs of 3 or more words.
+/// A copied phrase can skip a list number ("2-Reset RG"); invented text still
+/// fails.
+bool isOnPage(String evidence, String text) {
+  final words = normalizeForMatch(evidence).split(' ');
+  if (words.length < 3) return false;
+  final page = ' ${normalizeForMatch(text)} ';
+  var found = 0;
+  var i = 0;
+  while (i < words.length) {
+    var j = i;
+    while (j < words.length &&
+        page.contains(' ${words.sublist(i, j + 1).join(' ')} ')) {
+      j++;
+    }
+    if (j - i >= 3) {
+      found += j - i;
+      i = j;
+    } else {
+      i++;
+    }
+  }
+  return found >= 0.8 * words.length;
+}
 
 const _systemSource = 'TMAssist system rule';
 
-/// Turns Gemini's answer into a checklist. A step is kept only when its page
-/// was given to Gemini and its evidence (at least 3 words) is really on that
-/// page.
+/// Turns Gemini's answer into a checklist. A step is kept only when its
+/// evidence is really on a page that was given to Gemini.
 RagChecklist buildRagChecklist(
   Map<String, dynamic> answer,
   List<RagChunk> pages, {
@@ -159,7 +206,6 @@ RagChecklist buildRagChecklist(
   final steps = answer['covered'] == true && answer['steps'] is List
       ? answer['steps'] as List
       : const [];
-  final byId = {for (final p in pages) p.id: p};
 
   final items = <Map<String, Object>>[];
   var removed = 0;
@@ -167,14 +213,22 @@ RagChecklist buildRagChecklist(
     String field(String key) =>
         step is Map ? (step[key] ?? '').toString().trim() : '';
 
-    final page = byId[field('chunk_id')];
-    final evidence = normalizeForMatch(field('evidence'));
-    final verified =
-        page != null &&
-        field('action').isNotEmpty &&
-        evidence.split(' ').length >= 3 &&
-        normalizeForMatch(page.text).contains(evidence);
-    if (!verified) {
+    RagChunk? page;
+    if (field('action').isNotEmpty) {
+      // If Gemini names the wrong page, use the page that has the evidence.
+      final id = field('chunk_id').replaceAll(RegExp(r'[\[\]\s]'), '');
+      final ordered = [
+        ...pages.where((p) => p.id == id),
+        ...pages.where((p) => p.id != id),
+      ];
+      for (final p in ordered) {
+        if (isOnPage(field('evidence'), p.text)) {
+          page = p;
+          break;
+        }
+      }
+    }
+    if (page == null) {
       removed++;
       continue;
     }

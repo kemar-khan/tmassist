@@ -21,6 +21,7 @@ final index = RagIndex(
   genModel: 'gen',
   dim: 2,
   topK: 1,
+  maxGap: 7,
   minScore: 0,
   prompt: 'S:{{SOURCES}} T:{{TICKET}}',
   generationConfig: const {'responseMimeType': 'application/json'},
@@ -58,7 +59,7 @@ void main() {
       'steps': [
         step('D62', 'optical cable connected to ONU faulty, try replace'),
         step('D62', 'replace the splitter now'), // not on the page
-        step('D99', 'optical cable connected'), // page not given
+        step('D99', 'cut the main power line'), // on no page
         step('D62', 'cable'), // too short
       ],
     }, index.chunks);
@@ -69,6 +70,51 @@ void main() {
     expect(result.items.first['ifFailed'], 'Repair the wiring');
     expect(result.items.first.containsKey('expected'), isFalse);
     expect(result.items.last['source'], 'TMAssist system rule');
+  });
+
+  test('uses the page that really has the evidence', () {
+    final result = buildRagChecklist({
+      'covered': true,
+      'problem': 'No signal',
+      'steps': [step('[D61]', 'Repair internal wiring')],
+    }, index.chunks);
+    expect(result.items.first['source'], 'TM Training Deck, p. 63');
+  });
+
+  test('evidence may skip list numbers but may not be invented', () {
+    const text =
+        '1-Check power supply at RG 2-Reset the RG now 3-Wait 45sec for Solid Green';
+    expect(isOnPage('Check power supply at RG Reset the RG now', text), isTrue);
+    expect(isOnPage('Check power supply at the splitter box', text), isFalse);
+    expect(isOnPage('Reset RG', text), isFalse);
+    expect(isOnPage('check power supply at router', text), isTrue);
+  });
+
+  test('adds the pages between two nearby hits', () {
+    final pages = [
+      for (final n in [54, 55, 56, 57, 58, 59, 60, 61, 70])
+        chunk('D$n', 'text', [1, 0]),
+    ];
+    final data = RagIndex(
+      embedModel: 'embed',
+      genModel: 'gen',
+      dim: 2,
+      topK: 2,
+      maxGap: 7,
+      minScore: 0,
+      prompt: '',
+      generationConfig: const {},
+      chunks: pages,
+    );
+    List<String> around(int a, int b) => [
+      for (final p in withNeighbours(data, [
+        for (final c in pages)
+          if (c.id == 'D$a' || c.id == 'D$b') (chunk: c, score: 1.0),
+      ]))
+        p.id,
+    ];
+    expect(around(54, 61), hasLength(8));
+    expect(around(61, 70), ['D60', 'D61', 'D70']);
   });
 
   test('no verified step gives the no-match checklist, never an empty one', () {
