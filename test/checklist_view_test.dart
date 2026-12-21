@@ -37,7 +37,8 @@ void main() {
     bool isRag = false,
     String ragProblem = '',
     bool ragCovered = true,
-    bool notesReviewed = false,
+    Future<String?> Function(String source)? loadPageText,
+    void Function(int index, bool value)? onToggle,
     bool isGenerating = false,
     bool showSlowHint = false,
     List<String> safetyNotes = const ['Inform the customer first'],
@@ -67,8 +68,8 @@ void main() {
           isRag: isRag,
           ragProblem: ragProblem,
           ragCovered: ragCovered,
-          notesReviewed: notesReviewed,
-          onToggle: (_, _) {},
+          loadPageText: loadPageText ?? (_) async => null,
+          onToggle: onToggle ?? (_, _) {},
           onGenerate: onGenerate ?? () {},
           onReady: onReady ?? () {},
         ),
@@ -730,32 +731,172 @@ void main() {
       expect(find.textContaining('Other TM Procedure Steps'), findsNothing);
     });
 
-    testWidgets('"Reviewed by TM collaborator" only when reviewed', (
-      tester,
-    ) async {
-      const note = 'Never look into a fibre end-face';
-      Future<void> run({required bool rag, required bool reviewed}) => pump(
+    testWidgets(
+      '"General practice" under Safety Notes on a RAG checklist only',
+      (tester) async {
+        const note = 'Never look into a fibre end-face';
+
+        await pump(
+          tester,
+          items: ragItems(),
+          done: const [false, false],
+          isRag: true,
+          ragProblem: 'No signal',
+          safetyNotes: const [note],
+        );
+        expect(find.text('Safety Notes'), findsOneWidget);
+        expect(find.text(note), findsOneWidget);
+        expect(find.text('General practice'), findsOneWidget);
+        expect(find.text('Reviewed by TM collaborator'), findsNothing);
+
+        // A fallback checklist (the knowledge base) looks as it always did.
+        await pump(
+          tester,
+          items: oldItems(),
+          done: const [false],
+          fromKnowledgeBase: true,
+          safetyNotes: const [note],
+        );
+        expect(find.text('Safety Notes'), findsOneWidget);
+        expect(find.text(note), findsOneWidget);
+        expect(find.text('General practice'), findsNothing);
+
+        // So does an AI checklist of the earlier pipeline.
+        await pump(
+          tester,
+          items: oldItems(),
+          done: const [false],
+          safetyNotes: const [note],
+        );
+        expect(find.text('General practice'), findsNothing);
+      },
+    );
+
+    group('source sheet', () {
+      const page = 'TM Training Deck, p. 62';
+      const pageText = 'Optical Cable connected to ONU faulty, try replace';
+
+      testWidgets('tapping a TM source opens the page text, without a tick', (
         tester,
-        items: ragItems(),
-        done: const [false, false],
-        isRag: rag,
-        ragProblem: 'No signal',
-        notesReviewed: reviewed,
-        safetyNotes: const [note],
-      );
+      ) async {
+        final asked = <String>[];
+        final ticks = <int>[];
+        await pump(
+          tester,
+          items: ragItems(),
+          done: const [false, false],
+          isRag: true,
+          ragProblem: 'No signal',
+          loadPageText: (source) async {
+            asked.add(source);
+            return source == page ? pageText : null;
+          },
+          onToggle: (i, _) => ticks.add(i),
+        );
 
-      await run(rag: true, reviewed: false);
-      expect(find.text('Safety Notes'), findsOneWidget);
-      expect(find.text(note), findsOneWidget);
-      expect(find.text('Reviewed by TM collaborator'), findsNothing);
+        // The source line is a tap target at least 44 px high.
+        final tap = find.ancestor(
+          of: find.text(page),
+          matching: find.byType(InkWell),
+        );
+        expect(tap, findsOneWidget);
+        expect(tester.getSize(tap).height, greaterThanOrEqualTo(44));
+        expect(find.text('Text copied from the TM document'), findsNothing);
 
-      await run(rag: true, reviewed: true);
-      expect(find.text('Safety Notes'), findsOneWidget);
-      expect(find.text('Reviewed by TM collaborator'), findsOneWidget);
+        await tester.tap(find.text(page));
+        await tester.pumpAndSettle();
 
-      // The earlier pipeline's checklists never show it.
-      await run(rag: false, reviewed: true);
-      expect(find.text('Reviewed by TM collaborator'), findsNothing);
+        expect(asked, [page]);
+        expect(
+          find.byKey(const ValueKey('source-sheet-title')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('source-sheet-title')))
+              .data,
+          page,
+        );
+        expect(find.text('Text copied from the TM document'), findsOneWidget);
+        expect(find.text(pageText), findsOneWidget);
+        expect(ticks, isEmpty);
+
+        // Closing the sheet leaves the checklist as it was.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(find.text('Text copied from the TM document'), findsNothing);
+        expect(ticks, isEmpty);
+      });
+
+      testWidgets('a page that is not found says so', (tester) async {
+        await pump(
+          tester,
+          items: ragItems(),
+          done: const [false, false],
+          isRag: true,
+          ragProblem: 'No signal',
+          loadPageText: (_) async => null,
+        );
+        await tester.tap(find.text(page));
+        await tester.pumpAndSettle();
+        expect(find.text('Page text not available'), findsOneWidget);
+        expect(find.text('Text copied from the TM document'), findsOneWidget);
+      });
+
+      testWidgets('a loader that throws also says so', (tester) async {
+        await pump(
+          tester,
+          items: ragItems(),
+          done: const [false, false],
+          isRag: true,
+          ragProblem: 'No signal',
+          loadPageText: (_) async => throw StateError('no file'),
+        );
+        await tester.tap(find.text(page));
+        await tester.pumpAndSettle();
+        expect(find.text('Page text not available'), findsOneWidget);
+      });
+
+      testWidgets('the system rule source is not tappable', (tester) async {
+        var asked = 0;
+        await pump(
+          tester,
+          items: ragItems(),
+          done: const [false, false],
+          isRag: true,
+          ragProblem: 'No signal',
+          loadPageText: (_) async {
+            asked++;
+            return 'x';
+          },
+        );
+        expect(find.text('TMAssist system rule'), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text('TMAssist system rule'),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.text('TMAssist system rule'));
+        await tester.pumpAndSettle();
+        expect(asked, 0);
+        expect(find.text('Text copied from the TM document'), findsNothing);
+      });
+
+      testWidgets('an item without a source has no source line to tap', (
+        tester,
+      ) async {
+        await pump(tester, items: oldItems(), done: const [false]);
+        expect(find.text('7 mins'), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text('7 mins'),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+      });
     });
   });
 }

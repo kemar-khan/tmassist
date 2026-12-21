@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,12 +9,31 @@ import 'package:tmassist/core/config/rag_config.dart';
 import 'package:tmassist/core/services/rag_checklist_service.dart';
 import 'package:tmassist/utils/rag_logic.dart';
 
-RagChunk chunk(String id, String text, List<double> vector) => RagChunk(
+RagChunk chunk(
+  String id,
+  String text,
+  List<double> vector, {
+  List<List<double>> rows = const [],
+}) => RagChunk(
   id: id,
   title: 'Title $id',
   source: 'TM Training Deck, p. ${id.substring(1)}',
   text: text,
   vector: vector,
+  rows: rows,
+);
+
+/// An index with only the pages given, for the search tests.
+RagIndex indexOf(List<RagChunk> chunks, {int topK = 1}) => RagIndex(
+  embedModel: 'embed',
+  genModel: 'gen',
+  dim: 2,
+  topK: topK,
+  maxGap: 7,
+  minScore: 0,
+  prompt: 'S:{{SOURCES}} T:{{TICKET}}',
+  generationConfig: const {},
+  chunks: chunks,
 );
 
 final index = RagIndex(
@@ -109,7 +129,8 @@ void main() {
     List<String> around(int a, int b) => [
       for (final p in withNeighbours(data, [
         for (final c in pages)
-          if (c.id == 'D$a' || c.id == 'D$b') (chunk: c, score: 1.0),
+          if (c.id == 'D$a' || c.id == 'D$b')
+            (chunk: c, score: 1.0, found: RagFound.both),
       ]))
         p.id,
     ];
@@ -203,5 +224,108 @@ void main() {
     expect(data.chunks.every((c) => c.vector.length == data.dim), isTrue);
     expect(data.prompt, contains('{{SOURCES}}'));
     expect(data.prompt, contains('{{TICKET}}'));
+  });
+
+  group('hybrid search', () {
+    test('a page found only because one of its rows matches', () {
+      final hybrid = indexOf([
+        // The whole page points the other way; one of its rows matches.
+        chunk(
+          'G56',
+          'Table of light problems',
+          [0, 1],
+          rows: [
+            [0, 1],
+            [1, 0],
+          ],
+        ),
+        chunk('D63', 'Link Light ON ?', [0.8, 0.6]),
+        chunk('D64', 'Something else', [0, 1]),
+      ]);
+      final hits = topHits(hybrid, [1, 0]);
+
+      expect([for (final h in hits) h.chunk.id], ['G56', 'D63']);
+      // The score is the best row, not the whole page (which scores 0).
+      expect(hits.first.score, closeTo(1, 1e-9));
+      expect(hits.first.found, RagFound.row);
+      expect(hits.last.score, closeTo(0.8, 1e-9));
+      expect(hits.last.found, RagFound.page);
+    });
+
+    test('a page found by both searches appears once', () {
+      final hybrid = indexOf([
+        chunk(
+          'G56',
+          'Table',
+          [1, 0],
+          rows: [
+            [1, 0],
+          ],
+        ),
+        chunk('D63', 'Other', [0, 1]),
+      ]);
+      final hits = topHits(hybrid, [1, 0]);
+      expect(hits, hasLength(1));
+      expect(hits.single.chunk.id, 'G56');
+      expect(hits.single.found, RagFound.both);
+    });
+
+    test('without rows it is the plain page search', () {
+      final plain = indexOf([
+        chunk('D61', 'a', [0, 1]),
+        chunk('D62', 'b', [1, 0]),
+        chunk('D63', 'c', [0.6, 0.8]),
+      ], topK: 2);
+      final hits = topHits(plain, [2, 0.1]);
+      expect([for (final h in hits) h.chunk.id], ['D62', 'D63']);
+      expect(hits.every((h) => h.found == RagFound.both), isTrue);
+      expect(hits.first.score, closeTo(2 / math.sqrt(4.01), 1e-9));
+    });
+
+    test('an unexpected embedding is still rejected', () {
+      expect(() => topHits(index, [1]), throwsFormatException);
+      expect(() => topHits(index, [0, 0]), throwsFormatException);
+    });
+
+    test('a chunk without "rows" still loads, with an empty list', () {
+      final old = RagChunk.fromJson({
+        'id': 'D1',
+        'title': 't',
+        'source': 's',
+        'text': 'x',
+        'vector': [1, 0],
+      });
+      expect(old.rows, isEmpty);
+
+      final withRows = RagChunk.fromJson({
+        'id': 'D2',
+        'title': 't',
+        'source': 's',
+        'text': 'x',
+        'vector': [1, 0],
+        'rows': [
+          [0, 1],
+          [0.5, 0.5],
+        ],
+      });
+      expect(withRows.rows, [
+        [0.0, 1.0],
+        [0.5, 0.5],
+      ]);
+    });
+
+    test('the data file has 117 pages, topK 5 and 104 rows', () {
+      final data = RagIndex.fromJson(
+        jsonDecode(File(ragAssetPath).readAsStringSync())
+            as Map<String, dynamic>,
+      );
+      expect(data.chunks, hasLength(117));
+      expect(data.topK, 5);
+      expect(data.chunks.fold<int>(0, (sum, c) => sum + c.rows.length), 104);
+      expect(
+        data.chunks.every((c) => c.rows.every((r) => r.length == data.dim)),
+        isTrue,
+      );
+    });
   });
 }

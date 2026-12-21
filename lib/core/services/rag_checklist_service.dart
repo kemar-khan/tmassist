@@ -43,6 +43,19 @@ class RagChecklistService {
         as Map<String, dynamic>,
   );
 
+  /// The text of the TM page whose `source` is [source], from the data file
+  /// (loaded once and cached, no network), or null when there is no such page
+  /// or the file cannot be read.
+  static Future<String?> pageTextForSource(String source) async {
+    try {
+      final index = await _loadIndex();
+      for (final chunk in index.chunks) {
+        if (chunk.source == source) return chunk.text;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Only the title and description are sent, never the customer's details.
   Future<RagChecklist> generate({
     required String title,
@@ -61,7 +74,7 @@ class RagChecklistService {
       final hits = topHits(index, query);
       final hitIds = [for (final h in hits) h.chunk.id];
       _log(
-        'pages: ${[for (final h in hits) '${h.chunk.id} ${h.score.toStringAsFixed(3)}']}',
+        'pages: ${[for (final h in hits) '${h.chunk.id} ${h.score.toStringAsFixed(3)} ${h.found.name}']}',
       );
       if (hits.first.score < index.minScore) return noMatchChecklist(hitIds);
 

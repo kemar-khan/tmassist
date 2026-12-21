@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import '../../core/config/rag_config.dart';
 import '../../core/services/checklist_service.dart';
+import '../../core/services/rag_checklist_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../utils/checklist_toggle.dart';
 import '../../utils/report_draft.dart';
@@ -485,8 +485,9 @@ class ChecklistView extends StatelessWidget {
   final String ragProblem;
   final bool ragCovered;
 
-  /// Whether the safety notes were confirmed by the TM collaborator.
-  final bool notesReviewed;
+  /// The text of a TM page, for the source sheet. Reads the data file in the
+  /// app; tests pass their own.
+  final Future<String?> Function(String source) loadPageText;
 
   /// The safety notes of the detected knowledge-base entry (none for older
   /// tickets), shown exactly as written there.
@@ -521,7 +522,7 @@ class ChecklistView extends StatelessWidget {
     this.isRag = false,
     this.ragProblem = '',
     this.ragCovered = true,
-    this.notesReviewed = safetyNotesReviewed,
+    this.loadPageText = RagChecklistService.pageTextForSource,
     this.safetyNotes = const [],
     this.otherSteps = const [],
     required this.onToggle,
@@ -529,6 +530,22 @@ class ChecklistView extends StatelessWidget {
     required this.onReady,
     this.isOpeningReport = false,
   });
+
+  /// Opens the page text of a TM source. Nothing is saved or sent.
+  void _showSource(BuildContext context, String source) {
+    final text = loadPageText(
+      source,
+    ).then<String?>((value) => value, onError: (_) => null);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
+      builder: (_) => _SourceSheet(source: source, text: text),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -598,10 +615,7 @@ class ChecklistView extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.s4),
                 if (safetyNotes.isNotEmpty) ...[
-                  _SafetyNotesBox(
-                    notes: safetyNotes,
-                    reviewed: isRag && notesReviewed,
-                  ),
+                  _SafetyNotesBox(notes: safetyNotes, generalPractice: isRag),
                   const SizedBox(height: AppSpacing.s4),
                 ],
                 if (fromKnowledgeBase) ...[
@@ -621,6 +635,10 @@ class ChecklistView extends StatelessWidget {
                   expected: items[i]['expected']?.toString() ?? '',
                   ifFailed: items[i]['ifFailed']?.toString() ?? '',
                   source: items[i]['source']?.toString() ?? '',
+                  onOpenSource: _isTmPage(items[i]['source']?.toString() ?? '')
+                      ? () =>
+                            _showSource(context, items[i]['source'].toString())
+                      : null,
                   isDone: i < done.length ? done[i] : false,
                   onToggle: () =>
                       onToggle(i, !(i < done.length ? done[i] : false)),
@@ -869,6 +887,70 @@ class _Pill extends StatelessWidget {
   }
 }
 
+/// The source of the system's own steps (not a TM page).
+const _systemRule = 'TMAssist system rule';
+
+/// Whether [source] names a TM page whose text can be opened.
+bool _isTmPage(String source) => source.isNotEmpty && source != _systemRule;
+
+/// The text of one TM page, copied from the document, in a scrollable sheet.
+class _SourceSheet extends StatelessWidget {
+  final String source;
+  final Future<String?> text;
+
+  const _SourceSheet({required this.source, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.s4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                source,
+                key: const ValueKey('source-sheet-title'),
+                style: AppText.heading.copyWith(color: AppColors.ink),
+              ),
+              const SizedBox(height: AppSpacing.s1),
+              Text(
+                'Text copied from the TM document',
+                style: AppText.caption.copyWith(color: AppColors.inkMuted),
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              FutureBuilder<String?>(
+                future: text,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(AppSpacing.s4),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  final page = (snapshot.data ?? '').trim();
+                  return Text(
+                    page.isEmpty ? 'Page text not available' : page,
+                    key: const ValueKey('source-sheet-text'),
+                    style: AppText.body.copyWith(color: AppColors.ink),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChecklistItemCard extends StatelessWidget {
   final String title;
   final String detail;
@@ -883,6 +965,9 @@ class _ChecklistItemCard extends StatelessWidget {
   final String ifFailed;
   final String source;
 
+  /// Set for a TM page source: tapping the source line opens its text.
+  final VoidCallback? onOpenSource;
+
   const _ChecklistItemCard({
     super.key,
     required this.title,
@@ -894,6 +979,7 @@ class _ChecklistItemCard extends StatelessWidget {
     this.expected = '',
     this.ifFailed = '',
     this.source = '',
+    this.onOpenSource,
   });
 
   @override
@@ -911,6 +997,34 @@ class _ChecklistItemCard extends StatelessWidget {
         priorityFg = AppColors.resolvedFg;
         priorityBg = AppColors.resolvedBg;
     }
+
+    // The time line, or the source of a TM-document step.
+    final infoRow = Row(
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            source.isEmpty
+                ? Icons.access_time_rounded
+                : (source == _systemRule
+                      ? Icons.settings_outlined
+                      : Icons.description_outlined),
+            size: 16,
+            color: AppColors.inkMuted,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.s1),
+        Expanded(
+          child: Text(
+            source.isEmpty ? estimatedTime : source,
+            style: AppText.caption.copyWith(
+              color: onOpenSource != null
+                  ? AppColors.primary
+                  : AppColors.inkMuted,
+            ),
+          ),
+        ),
+      ],
+    );
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -1023,30 +1137,23 @@ class _ChecklistItemCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.s2),
-                  Row(
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          source.isEmpty
-                              ? Icons.access_time_rounded
-                              : (source == 'TMAssist system rule'
-                                    ? Icons.settings_outlined
-                                    : Icons.description_outlined),
-                          size: 16,
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s1),
-                      Expanded(
-                        child: Text(
-                          source.isEmpty ? estimatedTime : source,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.inkMuted,
+                  if (onOpenSource != null)
+                    Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: onOpenSource,
+                        borderRadius: AppRadius.brSm,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: infoRow,
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    )
+                  else
+                    infoRow,
                 ],
               ),
             ),
@@ -1458,10 +1565,10 @@ class _AiUnavailableBanner extends StatelessWidget {
 class _SafetyNotesBox extends StatelessWidget {
   final List<String> notes;
 
-  /// Adds "Reviewed by TM collaborator" under the title.
-  final bool reviewed;
+  /// Adds "General practice" under the title (RAG checklists).
+  final bool generalPractice;
 
-  const _SafetyNotesBox({required this.notes, this.reviewed = false});
+  const _SafetyNotesBox({required this.notes, this.generalPractice = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1495,11 +1602,11 @@ class _SafetyNotesBox extends StatelessWidget {
               ),
             ],
           ),
-          if (reviewed)
+          if (generalPractice)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s1),
               child: Text(
-                'Reviewed by TM collaborator',
+                'General practice',
                 style: AppText.caption.copyWith(color: AppColors.inkMuted),
               ),
             ),

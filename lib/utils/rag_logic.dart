@@ -12,6 +12,7 @@ class RagChunk {
     required this.source,
     required this.text,
     required this.vector,
+    this.rows = const [],
   });
 
   factory RagChunk.fromJson(Map<String, dynamic> json) => RagChunk(
@@ -20,6 +21,11 @@ class RagChunk {
     source: json['source'] as String,
     text: json['text'] as String,
     vector: [for (final v in json['vector'] as List) (v as num).toDouble()],
+    // An older data file has no rows.
+    rows: [
+      for (final row in (json['rows'] as List?) ?? const [])
+        [for (final v in row as List) (v as num).toDouble()],
+    ],
   );
 
   /// Document letter and PDF page number, for example `D63`.
@@ -30,6 +36,10 @@ class RagChunk {
   final String source;
   final String text;
   final List<double> vector;
+
+  /// One embedding for each row of a table on the page (empty for most
+  /// pages), so one row of a long table can be found on its own.
+  final List<List<double>> rows;
 }
 
 /// The content of `rag_index.json`.
@@ -64,6 +74,9 @@ class RagIndex {
   final String embedModel;
   final String genModel;
   final int dim;
+
+  /// How many pages EACH of the two searches (whole page, best of page and
+  /// rows) takes.
   final int topK;
 
   /// Pages between two found pages at most this far apart are also used.
@@ -74,7 +87,12 @@ class RagIndex {
   final List<RagChunk> chunks;
 }
 
-typedef RagHit = ({RagChunk chunk, double score});
+/// How [topHits] found a page: by its whole text, by a row of a table on it
+/// (its whole text was not close enough), or by both searches.
+enum RagFound { page, row, both }
+
+/// A found page. [score] is the best of the whole page and its rows.
+typedef RagHit = ({RagChunk chunk, double score, RagFound found});
 
 /// The result for one ticket.
 class RagChecklist {
@@ -100,23 +118,65 @@ class RagChecklist {
   final int removedSteps;
 }
 
-/// The [RagIndex.topK] pages closest in meaning to [query] (cosine similarity).
+/// Hybrid search, the same as rag.py. Each page has a page score (cosine
+/// similarity of [query] with the whole page) and a best score (the highest of
+/// the page score and the scores of its table rows). The hits are the union of
+/// the [RagIndex.topK] pages by page score and the [RagIndex.topK] pages by best
+/// score. Each hit's score is its best score, and the list is sorted by it,
+/// highest first. A page without rows is scored as a whole page only, so with no
+/// rows at all the result is the plain page search.
 List<RagHit> topHits(RagIndex index, List<double> query) {
   final length = math.sqrt(query.fold<double>(0, (sum, v) => sum + v * v));
   if (query.length != index.dim || length == 0) {
     throw const FormatException('Unexpected embedding');
   }
 
-  final hits = <RagHit>[];
-  for (final chunk in index.chunks) {
+  double cosine(List<double> vector) {
     var dot = 0.0;
     for (var i = 0; i < query.length; i++) {
-      dot += query[i] * chunk.vector[i];
+      dot += query[i] * vector[i];
     }
-    hits.add((chunk: chunk, score: dot / length));
+    return dot / length;
   }
-  hits.sort((a, b) => b.score.compareTo(a.score));
-  return hits.take(index.topK).toList();
+
+  final count = index.chunks.length;
+  final page = List<double>.filled(count, 0);
+  final best = List<double>.filled(count, 0);
+  for (var i = 0; i < count; i++) {
+    final chunk = index.chunks[i];
+    page[i] = cosine(chunk.vector);
+    var top = page[i];
+    for (final row in chunk.rows) {
+      top = math.max(top, cosine(row));
+    }
+    best[i] = top;
+  }
+
+  // Highest score first; equal scores keep the order of the pages.
+  int byScore(List<double> scores, int a, int b) {
+    final order = scores[b].compareTo(scores[a]);
+    return order != 0 ? order : a.compareTo(b);
+  }
+
+  List<int> topPages(List<double> scores) => ([
+    for (var i = 0; i < count; i++) i,
+  ]..sort((a, b) => byScore(scores, a, b))).take(index.topK).toList();
+
+  final byPage = topPages(page).toSet();
+  final byBest = topPages(best).toSet();
+  final found = {...byPage, ...byBest}.toList()
+    ..sort((a, b) => byScore(best, a, b));
+
+  return [
+    for (final i in found)
+      (
+        chunk: index.chunks[i],
+        score: best[i],
+        found: !byPage.contains(i)
+            ? RagFound.row
+            : (byBest.contains(i) ? RagFound.both : RagFound.page),
+      ),
+  ];
 }
 
 /// The hits, the page before and after each one, and the pages between two
@@ -257,9 +317,10 @@ RagChecklist buildRagChecklist(
 }
 
 const _escalate = <String, Object>{
-  'title': 'Escalate if not solved',
+  'title': 'If not solved, inform your supervisor',
   'detail':
-      'If the problem is still not solved, escalate to the TM technical team.',
+      'Write what you checked and found in the report notes, then inform your '
+      'supervisor.',
   'source': _systemSource,
 };
 
