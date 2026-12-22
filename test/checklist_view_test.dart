@@ -38,6 +38,7 @@ void main() {
     String ragProblem = '',
     bool ragCovered = true,
     Future<String?> Function(String source)? loadPageText,
+    Future<String?> Function(String source)? loadPageTitle,
     void Function(int index, bool value)? onToggle,
     bool isGenerating = false,
     bool showSlowHint = false,
@@ -69,6 +70,7 @@ void main() {
           ragProblem: ragProblem,
           ragCovered: ragCovered,
           loadPageText: loadPageText ?? (_) async => null,
+          loadPageTitle: loadPageTitle ?? (_) async => null,
           onToggle: onToggle ?? (_, _) {},
           onGenerate: onGenerate ?? () {},
           onReady: onReady ?? () {},
@@ -801,7 +803,7 @@ void main() {
         );
         expect(tap, findsOneWidget);
         expect(tester.getSize(tap).height, greaterThanOrEqualTo(44));
-        expect(find.text('Text copied from the TM document'), findsNothing);
+        expect(find.text('Quote Used for This Step'), findsNothing);
 
         await tester.tap(find.text(page));
         await tester.pumpAndSettle();
@@ -817,14 +819,25 @@ void main() {
               .data,
           page,
         );
-        expect(find.text('Text copied from the TM document'), findsOneWidget);
         expect(find.text(pageText), findsOneWidget);
+        // The step's own fields are passed to the sheet (the item card shows
+        // the title too, so it is found twice).
+        expect(find.text('This Step'), findsOneWidget);
+        expect(find.text('Replace the cable'), findsNWidgets(2));
+        expect(find.text('What you should see'), findsOneWidget);
+        expect(find.text('If it fails'), findsOneWidget);
+        // The quote is under "Where This Came From", closed at first.
+        expect(find.text('Where This Came From'), findsOneWidget);
+        expect(find.text('Quote Used for This Step'), findsNothing);
+        await tester.tap(find.text('Where This Came From'));
+        await tester.pumpAndSettle();
+        expect(find.text('Quote Used for This Step'), findsOneWidget);
         expect(ticks, isEmpty);
 
         // Closing the sheet leaves the checklist as it was.
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
-        expect(find.text('Text copied from the TM document'), findsNothing);
+        expect(find.text('Quote Used for This Step'), findsNothing);
         expect(ticks, isEmpty);
       });
 
@@ -839,8 +852,8 @@ void main() {
         );
         await tester.tap(find.text(page));
         await tester.pumpAndSettle();
-        expect(find.text('Page text not available'), findsOneWidget);
-        expect(find.text('Text copied from the TM document'), findsOneWidget);
+        expect(find.text('Page Text Not Available'), findsOneWidget);
+        expect(find.text('Quote Used for This Step'), findsOneWidget);
       });
 
       testWidgets('a loader that throws also says so', (tester) async {
@@ -854,7 +867,7 @@ void main() {
         );
         await tester.tap(find.text(page));
         await tester.pumpAndSettle();
-        expect(find.text('Page text not available'), findsOneWidget);
+        expect(find.text('Page Text Not Available'), findsOneWidget);
       });
 
       testWidgets('the system rule source is not tappable', (tester) async {
@@ -881,7 +894,7 @@ void main() {
         await tester.tap(find.text('TMAssist system rule'));
         await tester.pumpAndSettle();
         expect(asked, 0);
-        expect(find.text('Text copied from the TM document'), findsNothing);
+        expect(find.text('Quote Used for This Step'), findsNothing);
       });
 
       testWidgets('an item without a source has no source line to tap', (

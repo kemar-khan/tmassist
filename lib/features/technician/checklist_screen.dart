@@ -15,6 +15,7 @@ import '../../utils/slow_hint.dart';
 import '../../widgets/slow_hint_text.dart';
 import '../../utils/subcategory_labels.dart';
 import '../../utils/checklist_kb.dart';
+import 'source_sheet.dart';
 
 /// A snack bar to show when a generate run ends.
 typedef ChecklistMessage = ({String text, SnackKind kind});
@@ -489,6 +490,9 @@ class ChecklistView extends StatelessWidget {
   /// app; tests pass their own.
   final Future<String?> Function(String source) loadPageText;
 
+  /// The title of a TM page, for the source sheet (same as above).
+  final Future<String?> Function(String source) loadPageTitle;
+
   /// The safety notes of the detected knowledge-base entry (none for older
   /// tickets), shown exactly as written there.
   final List<String> safetyNotes;
@@ -523,6 +527,7 @@ class ChecklistView extends StatelessWidget {
     this.ragProblem = '',
     this.ragCovered = true,
     this.loadPageText = RagChecklistService.pageTextForSource,
+    this.loadPageTitle = RagChecklistService.pageTitleForSource,
     this.safetyNotes = const [],
     this.otherSteps = const [],
     required this.onToggle,
@@ -531,19 +536,23 @@ class ChecklistView extends StatelessWidget {
     this.isOpeningReport = false,
   });
 
-  /// Opens the page text of a TM source. Nothing is saved or sent.
-  void _showSource(BuildContext context, String source) {
-    final text = loadPageText(
-      source,
-    ).then<String?>((value) => value, onError: (_) => null);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surfaceCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-      ),
-      builder: (_) => _SourceSheet(source: source, text: text),
+  /// Opens the source sheet of a TM page. Nothing is saved or sent.
+  void _showSource(BuildContext context, Map<String, dynamic> item) {
+    final source = item['source'].toString();
+    showSourceSheet(
+      context,
+      source: source,
+      evidence: item['evidence']?.toString() ?? '',
+      stepTitle: item['title']?.toString() ?? '',
+      stepDetail: item['detail']?.toString() ?? '',
+      expected: item['expected']?.toString() ?? '',
+      ifFailed: item['ifFailed']?.toString() ?? '',
+      pageText: loadPageText(
+        source,
+      ).then<String?>((value) => value, onError: (_) => null),
+      pageTitle: loadPageTitle(
+        source,
+      ).then<String?>((value) => value, onError: (_) => null),
     );
   }
 
@@ -636,8 +645,7 @@ class ChecklistView extends StatelessWidget {
                   ifFailed: items[i]['ifFailed']?.toString() ?? '',
                   source: items[i]['source']?.toString() ?? '',
                   onOpenSource: _isTmPage(items[i]['source']?.toString() ?? '')
-                      ? () =>
-                            _showSource(context, items[i]['source'].toString())
+                      ? () => _showSource(context, items[i])
                       : null,
                   isDone: i < done.length ? done[i] : false,
                   onToggle: () =>
@@ -892,64 +900,6 @@ const _systemRule = 'TMAssist system rule';
 
 /// Whether [source] names a TM page whose text can be opened.
 bool _isTmPage(String source) => source.isNotEmpty && source != _systemRule;
-
-/// The text of one TM page, copied from the document, in a scrollable sheet.
-class _SourceSheet extends StatelessWidget {
-  final String source;
-  final Future<String?> text;
-
-  const _SourceSheet({required this.source, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.s4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                source,
-                key: const ValueKey('source-sheet-title'),
-                style: AppText.heading.copyWith(color: AppColors.ink),
-              ),
-              const SizedBox(height: AppSpacing.s1),
-              Text(
-                'Text copied from the TM document',
-                style: AppText.caption.copyWith(color: AppColors.inkMuted),
-              ),
-              const SizedBox(height: AppSpacing.s3),
-              FutureBuilder<String?>(
-                future: text,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(AppSpacing.s4),
-                        child: CircularProgressIndicator(),
-                      ),
-                    );
-                  }
-                  final page = (snapshot.data ?? '').trim();
-                  return Text(
-                    page.isEmpty ? 'Page text not available' : page,
-                    key: const ValueKey('source-sheet-text'),
-                    style: AppText.body.copyWith(color: AppColors.ink),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _ChecklistItemCard extends StatelessWidget {
   final String title;

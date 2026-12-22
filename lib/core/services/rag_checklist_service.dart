@@ -56,6 +56,19 @@ class RagChecklistService {
     return null;
   }
 
+  /// The title of the TM page whose `source` is [source], from the data file
+  /// (loaded once and cached, no network), or null when there is no such page
+  /// or the file cannot be read.
+  static Future<String?> pageTitleForSource(String source) async {
+    try {
+      final index = await _loadIndex();
+      for (final chunk in index.chunks) {
+        if (chunk.source == source) return chunk.title;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Only the title and description are sent, never the customer's details.
   Future<RagChecklist> generate({
     required String title,
