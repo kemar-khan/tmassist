@@ -1548,7 +1548,7 @@ class _AiUnavailableBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.s1),
                 Text(
-                  'Showing the standard TM steps for this issue type. '
+                  'Showing a backup checklist with general steps. '
                   'Tap Regenerate to try the AI again.',
                   style: AppText.body.copyWith(color: AppColors.newFg),
                 ),

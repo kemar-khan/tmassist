@@ -7,7 +7,7 @@ import 'package:tmassist/utils/subcategory_labels.dart';
 
 const _fallbackTitle = 'AI checklist unavailable';
 const _fallbackBody =
-    'Showing the standard TM steps for this issue type. '
+    'Showing a backup checklist with general steps. '
     'Tap Regenerate to try the AI again.';
 
 List<Map<String, dynamic>> _items(int n, [List<int?>? kbSteps]) => [
