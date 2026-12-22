@@ -204,6 +204,109 @@ void main() {
     expect(result.pages, ['D62']);
   });
 
+  group('retry of the checklist request', () {
+    final okAnswer = jsonEncode({
+      'candidates': [
+        {
+          'content': {
+            'parts': [
+              {
+                'text': jsonEncode({
+                  'covered': true,
+                  'problem': 'No signal',
+                  'steps': [step('D62', 'Optical Cable connected')],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    /// A client that answers the embed request with [embedStatuses] and the
+    /// checklist request with [generateStatuses] (200 when they run out), and
+    /// counts both.
+    ({MockClient client, List<int> calls}) clientWith({
+      List<int> embedStatuses = const [],
+      List<int> generateStatuses = const [],
+    }) {
+      final calls = [0, 0]; // embed, generate
+      final client = MockClient((request) async {
+        final embed = request.url.path.endsWith(':batchEmbedContents');
+        final n = calls[embed ? 0 : 1]++;
+        final statuses = embed ? embedStatuses : generateStatuses;
+        final status = n < statuses.length ? statuses[n] : 200;
+        if (status != 200) return http.Response('{}', status);
+        return http.Response(
+          embed
+              ? jsonEncode({
+                  'embeddings': [
+                    {
+                      'values': [1, 0],
+                    },
+                  ],
+                })
+              : okAnswer,
+          200,
+        );
+      });
+      return (client: client, calls: calls);
+    }
+
+    RagChecklistService serviceWith(MockClient client) => RagChecklistService(
+      client: client,
+      index: index,
+      apiKey: 'test',
+      retryPause: Duration.zero,
+    );
+
+    test('success on the 4th try', () async {
+      final c = clientWith(generateStatuses: [503, 503, 503]);
+      final result = await serviceWith(
+        c.client,
+      ).generate(title: 'LINK light off', description: 'No internet');
+      expect(result.problem, 'No signal');
+      expect(c.calls, [1, 4]);
+    });
+
+    test('4 failures throw, so the caller uses the backup checklist', () async {
+      final c = clientWith(generateStatuses: [503, 429, 500, 503]);
+      await expectLater(
+        serviceWith(
+          c.client,
+        ).generate(title: 'LINK light off', description: 'No internet'),
+        throwsA(isA<RagHttpException>().having((e) => e.status, 'status', 503)),
+      );
+      expect(c.calls, [1, 4]);
+    });
+
+    test('a 400 or 403 is not retried', () async {
+      for (final status in [400, 403]) {
+        final c = clientWith(generateStatuses: [status]);
+        await expectLater(
+          serviceWith(
+            c.client,
+          ).generate(title: 'LINK light off', description: 'No internet'),
+          throwsA(
+            isA<RagHttpException>().having((e) => e.status, 'status', status),
+          ),
+        );
+        expect(c.calls, [1, 1], reason: 'HTTP $status');
+      }
+    });
+
+    test('the embed request still has only 2 tries', () async {
+      final c = clientWith(embedStatuses: [503, 503, 503]);
+      await expectLater(
+        serviceWith(
+          c.client,
+        ).generate(title: 'LINK light off', description: 'No internet'),
+        throwsA(isA<RagHttpException>()),
+      );
+      expect(c.calls, [2, 0]);
+    });
+  });
+
   test('a rejected request throws, so the caller can use the fallback', () {
     final service = RagChecklistService(
       client: MockClient((_) async => http.Response('{}', 400)),
@@ -314,14 +417,14 @@ void main() {
       ]);
     });
 
-    test('the data file has 117 pages, topK 5 and 104 rows', () {
+    test('the data file has 117 pages, topK 5 and 106 rows', () {
       final data = RagIndex.fromJson(
         jsonDecode(File(ragAssetPath).readAsStringSync())
             as Map<String, dynamic>,
       );
       expect(data.chunks, hasLength(117));
       expect(data.topK, 5);
-      expect(data.chunks.fold<int>(0, (sum, c) => sum + c.rows.length), 104);
+      expect(data.chunks.fold<int>(0, (sum, c) => sum + c.rows.length), 106);
       expect(
         data.chunks.every((c) => c.rows.every((r) => r.length == data.dim)),
         isTrue,

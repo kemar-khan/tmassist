@@ -27,14 +27,20 @@ class RagHttpException implements Exception {
 /// checklist. It calls the REST API because the google_generative_ai package
 /// has no setting for the thinking level.
 class RagChecklistService {
-  RagChecklistService({http.Client? client, RagIndex? index, String? apiKey})
-    : _client = client ?? http.Client(),
-      _index = index,
-      _apiKey = apiKey ?? AppConstants.geminiApiKey;
+  RagChecklistService({
+    http.Client? client,
+    RagIndex? index,
+    String? apiKey,
+    Duration? retryPause,
+  }) : _client = client ?? http.Client(),
+       _index = index,
+       _retryPause = retryPause ?? ragGenerateRetryPause,
+       _apiKey = apiKey ?? AppConstants.geminiApiKey;
 
   final http.Client _client;
   final RagIndex? _index;
   final String _apiKey;
+  final Duration _retryPause;
 
   static RagIndex? _cached;
 
@@ -96,6 +102,9 @@ class RagChecklistService {
         () => _ask(index, buildRagPrompt(index, pages, ticket)),
         label: 'rag-checklist',
         isRetryable: _isRetryable,
+        maxAttempts: ragGenerateTries,
+        pause: _retryPause,
+        backoff: 2,
       ).timeout(ragGenerateTimeout);
 
       final result = buildRagChecklist(answer, pages, hitIds: hitIds);

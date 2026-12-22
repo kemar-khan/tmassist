@@ -13,3 +13,10 @@ const ragAssetPath = 'assets/rag/rag_index.json';
 /// `Timeouts.checklistGeneration`, so the no-AI checklist can still be built.
 const ragEmbedTimeout = Duration(seconds: 10);
 const ragGenerateTimeout = Duration(seconds: 45);
+
+/// The checklist request of Gemini is often answered with 503 (overloaded), so
+/// it may run up to [ragGenerateTries] times, waiting [ragGenerateRetryPause],
+/// twice that, then four times that between the tries (2, 4, 8 s). All tries
+/// and waits together stay inside [ragGenerateTimeout].
+const ragGenerateTries = 4;
+const ragGenerateRetryPause = Duration(seconds: 2);
