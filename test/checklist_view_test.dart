@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tmassist/core/services/checklist_service.dart';
 import 'package:tmassist/core/theme/app_tokens.dart';
 import 'package:tmassist/features/technician/checklist_screen.dart';
 import 'package:tmassist/utils/checklist_kb.dart';
@@ -910,6 +911,88 @@ void main() {
           findsNothing,
         );
       });
+    });
+  });
+
+  group('safetyNotesForChecklist', () {
+    final fiber = ChecklistService.safetyNotesFor('fiber_loss');
+    final general = ChecklistService.safetyNotesFor('general');
+
+    test('the two entries really have different notes', () {
+      expect(fiber, isNotEmpty);
+      expect(general, isNotEmpty);
+      expect(general, isNot(fiber));
+    });
+
+    test('a RAG result that is not covered gets the general notes', () {
+      expect(
+        safetyNotesForChecklist(
+          detectedSubcategory: 'fiber_loss',
+          isRag: true,
+          ragCovered: false,
+        ),
+        general,
+      );
+      // Also when no fault type was saved.
+      expect(
+        safetyNotesForChecklist(
+          detectedSubcategory: '',
+          isRag: true,
+          ragCovered: false,
+        ),
+        general,
+      );
+    });
+
+    test('a covered RAG result keeps the notes of its fault type', () {
+      expect(
+        safetyNotesForChecklist(
+          detectedSubcategory: 'fiber_loss',
+          isRag: true,
+          ragCovered: true,
+        ),
+        fiber,
+      );
+    });
+
+    test(
+      'only an exact false counts: missing, null or other values keep them',
+      () {
+        for (final covered in [null, 'false', 0, 'no']) {
+          expect(
+            safetyNotesForChecklist(
+              detectedSubcategory: 'fiber_loss',
+              isRag: true,
+              ragCovered: covered,
+            ),
+            fiber,
+            reason: 'ragCovered = $covered',
+          );
+        }
+      },
+    );
+
+    test('the backup and the earlier checklists keep their notes', () {
+      // Not RAG (a knowledge-base backup or an AI checklist), even with a
+      // leftover false.
+      for (final covered in [false, true, null]) {
+        expect(
+          safetyNotesForChecklist(
+            detectedSubcategory: 'fiber_loss',
+            isRag: false,
+            ragCovered: covered,
+          ),
+          fiber,
+        );
+      }
+      expect(
+        safetyNotesForChecklist(
+          detectedSubcategory: '',
+          isRag: false,
+          ragCovered: null,
+        ),
+        isEmpty,
+      );
     });
   });
 }

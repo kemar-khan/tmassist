@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tmassist/core/theme/app_theme.dart';
 import 'package:tmassist/features/technician/source_sheet.dart';
 
 const _markTint = Color(0xFFFFE3C7);
@@ -20,6 +21,16 @@ const _row =
     'different power source 4-Check if RG is ON 5-Wait 45sec for Solid Green '
     '| Investigation Result: Power indicator still OFF | Next Action: Call '
     'TMUC if power indicator is still OFF';
+
+/// The same row with a Next Action that does not say TMUC.
+final _rowNoTmuc = _row.replaceAll(
+  'Call TMUC if power indicator is still OFF',
+  'Check the cable again',
+);
+
+const _customerNote =
+    'This TM guide was written for customers. '
+    'Where it says to call TMUC, inform your supervisor instead.';
 
 /// The page text of every page in the data file, by id.
 Map<String, String> _realPages() {
@@ -152,34 +163,48 @@ void main() {
       expect(find.text(_thisStep), findsNothing);
     });
 
-    testWidgets('a table row shows all its fields, in order', (tester) async {
-      await pumpSheet(
-        tester,
-        evidence: 'Wait 45sec for Solid Green',
-        pageText: _realPages()['G56']!,
-      );
+    testWidgets(
+      'a table row shows its fields in order; Next Action (TMUC) waits',
+      (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: 'Wait 45sec for Solid Green',
+          pageText: _realPages()['G56']!,
+        );
 
-      const labels = [
-        'LED Indicator',
-        'Status',
-        'Description',
-        'Resolution Procedure',
-        'Investigation Result',
-        'Next Action',
-      ];
-      var previous = -1.0;
-      for (final label in labels) {
-        expect(find.text(label), findsOneWidget, reason: label);
-        final y = top(tester, find.text(label));
-        expect(y, greaterThan(previous), reason: '$label is out of order');
-        previous = y;
-      }
-      // The first fields' values are there too.
-      expect(find.text('Power'), findsOneWidget);
-      expect(find.text('Light off'), findsOneWidget);
-      // Only the matched row; the other rows wait behind the button.
-      expect(find.text('Internet (WAN)'), findsNothing);
-    });
+        const labels = [
+          'LED Indicator',
+          'Status',
+          'Description',
+          'Resolution Procedure',
+          'Investigation Result',
+        ];
+        var previous = -1.0;
+        for (final label in labels) {
+          expect(find.text(label), findsOneWidget, reason: label);
+          final y = top(tester, find.text(label));
+          expect(y, greaterThan(previous), reason: '$label is out of order');
+          previous = y;
+        }
+        // The first fields' values are there too.
+        expect(find.text('Power'), findsOneWidget);
+        expect(find.text('Light off'), findsOneWidget);
+        // Next Action says TMUC and the quote is not in it: left out at first.
+        expect(find.text('Next Action'), findsNothing);
+        // Only the matched row; the other rows wait behind the button.
+        expect(find.text('Internet (WAN)'), findsNothing);
+
+        // Opened, every field of every row is there, in order.
+        await tester.ensureVisible(find.text(_showRest));
+        await tester.tap(find.text(_showRest));
+        await tester.pumpAndSettle();
+        expect(find.text('Next Action'), findsNWidgets(4));
+        expect(
+          top(tester, find.text('Next Action').at(1)),
+          greaterThan(top(tester, find.text('Investigation Result').at(1))),
+        );
+      },
+    );
 
     testWidgets('a table row: "This step" on the matched item only', (
       tester,
@@ -250,21 +275,28 @@ void main() {
       },
     );
 
-    testWidgets('the button only appears when the page has other text', (
+    testWidgets('the button appears for other text or a left-out field', (
       tester,
     ) async {
       const quote = 'Check if power supply at RG is properly connected';
 
-      // A table row alone.
-      await pumpSheet(tester, evidence: quote, pageText: _row);
+      // A row alone, with a Next Action that does not say TMUC: no button.
+      await pumpSheet(tester, evidence: quote, pageText: _rowNoTmuc);
       expect(find.text(_thisStep), findsOneWidget);
+      expect(find.text('Next Action'), findsOneWidget);
       expect(find.text(_showRest), findsNothing);
+
+      // A row alone whose Next Action says TMUC: a field is left out, so the
+      // button is there even though the page has no other text.
+      await pumpSheet(tester, evidence: quote, pageText: _row);
+      expect(find.text('Next Action'), findsNothing);
+      expect(find.text(_showRest), findsOneWidget);
 
       // A row and a picture description: the picture is not page text.
       await pumpSheet(
         tester,
         evidence: quote,
-        pageText: '$_row\nPictures on the page: A photo of the unit.',
+        pageText: '$_rowNoTmuc\nPictures on the page: A photo of the unit.',
       );
       expect(find.text(_showRest), findsNothing);
 
@@ -272,7 +304,7 @@ void main() {
       await pumpSheet(
         tester,
         evidence: quote,
-        pageText: '$_row\nNote: see the guide for more.',
+        pageText: '$_rowNoTmuc\nNote: see the guide for more.',
       );
       expect(find.text(_showRest), findsOneWidget);
       expect(find.text('Note: see the guide for more.'), findsNothing);
@@ -330,6 +362,184 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('2-Turn ON power switch'), findsOneWidget);
+    });
+  });
+
+  group('TMUC (the guide was written for customers)', () {
+    const quote = 'Check if power supply at RG is properly connected';
+    const nextAction = 'Call TMUC if power indicator is still OFF';
+
+    testWidgets('left out at first, shown with the rest of the page', (
+      tester,
+    ) async {
+      await pumpSheet(tester, evidence: quote, pageText: _row);
+
+      expect(find.text('Next Action'), findsNothing);
+      expect(find.text(nextAction), findsNothing);
+      expect(find.text(_customerNote), findsNothing);
+      expect(find.text(_showRest), findsOneWidget);
+
+      await tester.ensureVisible(find.text(_showRest));
+      await tester.tap(find.text(_showRest));
+      await tester.pumpAndSettle();
+
+      // TM's text is there in full, and now the note says what to do.
+      expect(find.text('Next Action'), findsOneWidget);
+      expect(find.text(nextAction), findsOneWidget);
+      expect(find.text(_customerNote), findsOneWidget);
+      expect(find.text(_showLess), findsOneWidget);
+
+      await tester.ensureVisible(find.text(_showLess));
+      await tester.tap(find.text(_showLess));
+      await tester.pumpAndSettle();
+      expect(find.text('Next Action'), findsNothing);
+      expect(find.text(_customerNote), findsNothing);
+    });
+
+    testWidgets('kept when the quote is in it', (tester) async {
+      await pumpSheet(tester, evidence: nextAction, pageText: _row);
+
+      expect(find.text('Next Action'), findsOneWidget);
+      expect(find.text(nextAction), findsOneWidget);
+      expect(find.text(_thisStep), findsOneWidget);
+      // TMUC is on screen, so the note is too; nothing was left out.
+      expect(find.text(_customerNote), findsOneWidget);
+      expect(find.text(_showRest), findsNothing);
+    });
+
+    testWidgets('a Next Action without TMUC is always shown, with no note', (
+      tester,
+    ) async {
+      await pumpSheet(tester, evidence: quote, pageText: _rowNoTmuc);
+
+      expect(find.text('Next Action'), findsOneWidget);
+      expect(find.text('Check the cable again'), findsOneWidget);
+      expect(find.text(_customerNote), findsNothing);
+      expect(find.text(_showRest), findsNothing);
+    });
+
+    testWidgets('only the field "Next Action" is left out', (tester) async {
+      // TMUC in another field stays, and the note shows.
+      final other = _row.replaceFirst(
+        'Description: The device is switched OFF',
+        'Description: Call TMUC about the device',
+      );
+      await pumpSheet(tester, evidence: quote, pageText: other);
+      expect(find.text('Call TMUC about the device'), findsOneWidget);
+      expect(find.text('Next Action'), findsNothing);
+      expect(find.text(_customerNote), findsOneWidget);
+    });
+
+    testWidgets('the note shows only when TMUC is on screen', (tester) async {
+      // TMUC in running text.
+      await pumpSheet(
+        tester,
+        evidence: 'the light stays off',
+        pageText: 'Call TMUC if the light stays off.',
+      );
+      expect(find.text(_customerNote), findsOneWidget);
+      expect(find.text('Call TMUC if the light stays off.'), findsOneWidget);
+
+      // No TMUC.
+      await pumpSheet(
+        tester,
+        evidence: 'the light stays off',
+        pageText: 'Check the cable if the light stays off.',
+      );
+      expect(find.text(_customerNote), findsNothing);
+
+      // TMUC only in the page title or the picture description: not page text.
+      await pumpSheet(
+        tester,
+        evidence: 'the light stays off',
+        pageText:
+            'Check the cable if the light stays off.\n'
+            'Pictures on the page: A sign says call TMUC.',
+        title: 'TMUC contact',
+      );
+      expect(find.text(_customerNote), findsNothing);
+
+      // No page text at all.
+      await pumpSheet(tester, evidence: 'x y z', pageText: null);
+      expect(find.text(_customerNote), findsNothing);
+    });
+
+    testWidgets('the note is under the heading, above the page block', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        evidence: 'the light stays off',
+        pageText: 'Call TMUC if the light stays off.',
+      );
+      final heading = top(tester, find.text('What the TM Page Says'));
+      final noteTop = top(tester, find.text(_customerNote));
+      final blockTop = top(tester, pageBlock());
+      expect(heading, lessThan(noteTop));
+      expect(noteTop, lessThan(blockTop));
+    });
+  });
+
+  group('one drag handle', () {
+    Future<void> openUnderAppTheme(
+      WidgetTester tester,
+      Future<void> Function(BuildContext) open,
+    ) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => open(context),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder themeHandle() => find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_DragHandle',
+    );
+
+    testWidgets('the source sheet shows only its own handle', (tester) async {
+      await openUnderAppTheme(
+        tester,
+        (context) => showSourceSheet(
+          context,
+          source: _source,
+          evidence: 'the LED is green',
+          pageText: Future.value(
+            'Check that the RG is on and the LED is green.',
+          ),
+          pageTitle: Future.value(null),
+        ),
+      );
+      expect(find.byKey(const ValueKey('source-sheet-handle')), findsOneWidget);
+      expect(themeHandle(), findsNothing);
+    });
+
+    testWidgets('control: another sheet still gets the theme handle', (
+      tester,
+    ) async {
+      await openUnderAppTheme(
+        tester,
+        (context) => showModalBottomSheet<void>(
+          context: context,
+          builder: (_) => const SizedBox(height: 100, child: Text('Other')),
+        ),
+      );
+      expect(find.text('Other'), findsOneWidget);
+      expect(themeHandle(), findsOneWidget);
     });
   });
 

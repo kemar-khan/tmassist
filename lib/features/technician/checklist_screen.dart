@@ -78,6 +78,26 @@ Future<ChecklistMessage> runChecklistGeneration({
   return fallback ? checklistFromKnowledgeBase : checklistGenerated;
 }
 
+/// The safety notes to show with a checklist.
+///
+/// A RAG result that says the TM documents do not cover the problem
+/// (`ragCovered` is exactly `false`) gets only the general notes of the default
+/// knowledge-base entry, not the notes of a fault type picked by keywords. A
+/// missing or other `ragCovered`, a covered result and every other checklist
+/// keep the notes of the saved fault type.
+List<String> safetyNotesForChecklist({
+  required String detectedSubcategory,
+  required bool isRag,
+  required Object? ragCovered,
+}) {
+  if (isRag && ragCovered == false) {
+    return ChecklistService.safetyNotesFor('general');
+  }
+  return detectedSubcategory.isEmpty
+      ? const []
+      : ChecklistService.safetyNotesFor(detectedSubcategory);
+}
+
 /// Asks before an existing checklist is replaced. False for "Cancel" and for a
 /// tap outside the dialog.
 Future<bool> confirmRegenerate(BuildContext context) async {
@@ -433,11 +453,11 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
             fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
             items: checklistItems,
           ),
-          safetyNotes: (data['detectedSubcategory'] ?? '').toString().isEmpty
-              ? const []
-              : ChecklistService.safetyNotesFor(
-                  data['detectedSubcategory'].toString(),
-                ),
+          safetyNotes: safetyNotesForChecklist(
+            detectedSubcategory: (data['detectedSubcategory'] ?? '').toString(),
+            isRag: data['checklistSource'] == 'rag',
+            ragCovered: data['ragCovered'],
+          ),
           onToggle: (index, value) => _handleToggle(index),
           onGenerate: () => _handleGenerate(data),
           onReady: _openReport,

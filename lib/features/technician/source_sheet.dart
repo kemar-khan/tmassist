@@ -12,6 +12,29 @@ const _markTint = Color(0xFFFFE3C7);
 
 const _noTitle = '(no title)';
 
+/// TM wrote the service guide for customers, so it says "call TMUC". The
+/// technician is already the team TM sends: the sheet says so, and leaves the
+/// "Next Action" of a table row out of the first view when it only says that.
+const _customerNote =
+    'This TM guide was written for customers. '
+    'Where it says to call TMUC, inform your supervisor instead.';
+
+bool _hasTmuc(String text) => text.toLowerCase().contains('tmuc');
+
+/// The fields of [block] to leave out of the first view: "Next Action" when
+/// its value says TMUC, unless the quote is in that field. TM's text is not
+/// changed; the full row is shown under "Show the rest of this page".
+Set<TableField> _leftOutFields(TableBlock block, List<QuoteRange> ranges) {
+  final marked = markedItems(block, ranges);
+  return {
+    for (final field in block.fields)
+      if (field.label.trim().toLowerCase() == 'next action' &&
+          _hasTmuc(field.value) &&
+          !field.items.any(marked.contains))
+        field,
+  };
+}
+
 /// Opens the sheet that shows a TM page and the quote a step was made from.
 /// Nothing is saved or sent: the text comes from [pageText] and [pageTitle];
 /// the step fields are only read.
@@ -31,6 +54,8 @@ Future<void> showSourceSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    // The app theme draws a drag handle on every sheet; this sheet has its own.
+    showDragHandle: false,
     backgroundColor: AppColors.surfaceCard,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.94,
@@ -299,6 +324,7 @@ class _Handle extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.s2),
       child: Center(
         child: Container(
+          key: const ValueKey('source-sheet-handle'),
           width: 32,
           height: 4,
           decoration: BoxDecoration(
@@ -451,8 +477,9 @@ class _PageSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = analysis.state;
     final Widget inside;
+    final plan = state == SourceState.unavailable ? null : _plan();
 
-    if (state == SourceState.unavailable) {
+    if (plan == null) {
       inside = Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2),
         child: Column(
@@ -475,13 +502,21 @@ class _PageSection extends StatelessWidget {
         ),
       );
     } else {
-      inside = _pageContent();
+      inside = _pageContent(plan);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('What the TM Page Says', style: _headingStyle),
+        if (plan != null && plan.tmucVisible) ...[
+          const SizedBox(height: AppSpacing.s1),
+          Text(
+            _customerNote,
+            key: const ValueKey('customer-note'),
+            style: _mutedNote,
+          ),
+        ],
         const SizedBox(height: AppSpacing.s3),
         Container(
           key: const ValueKey('page-block'),
@@ -496,7 +531,8 @@ class _PageSection extends StatelessWidget {
     );
   }
 
-  Widget _pageContent() {
+  /// What to show of the page text, and whether it says TMUC.
+  _PagePlan _plan() {
     final state = analysis.state;
     final ranges = state == SourceState.markedInPage
         ? analysis.pageRanges
@@ -513,6 +549,45 @@ class _PageSection extends StatelessWidget {
               ? _Layout.flow
               : _Layout.plain);
 
+    // The other text on the page, besides the matched table row or rows, and
+    // the fields that are left out of the first view.
+    final hasOtherText =
+        layout == _Layout.table &&
+        blocks.any((b) => !matched.contains(b) && b.line.trim().isNotEmpty);
+    final leftOut = <TableBlock, Set<TableField>>{
+      if (layout == _Layout.table)
+        for (final b in matched)
+          if (b is TableBlock) b: _leftOutFields(b, ranges),
+    }..removeWhere((_, fields) => fields.isEmpty);
+
+    final collapsed = layout == _Layout.table && !showRest;
+    final shown = collapsed ? matched : blocks;
+    final hidden = collapsed ? leftOut : const <TableBlock, Set<TableField>>{};
+
+    // The page text that is on screen now (a left-out field is not).
+    String visibleText(PageBlock b) {
+      if (b is! TableBlock) return b.line;
+      return [
+        for (final f in b.fields)
+          if (!(hidden[b]?.contains(f) ?? false)) '${f.label} ${f.value}',
+      ].join(' ');
+    }
+
+    final visible = shown.map(visibleText).join('\n');
+
+    return _PagePlan(
+      ranges: ranges,
+      shown: shown,
+      leftOut: hidden,
+      hasRest: hasOtherText || leftOut.isNotEmpty,
+      tmucVisible: _hasTmuc(visible),
+    );
+  }
+
+  Widget _pageContent(_PagePlan plan) {
+    final state = analysis.state;
+    final ranges = plan.ranges;
+
     final note = switch (state) {
       SourceState.notMarked =>
         'The quote could not be marked in this text. '
@@ -521,13 +596,6 @@ class _PageSection extends StatelessWidget {
         'The quote was not found in the page text.',
       _ => null,
     };
-
-    // The other text on the page, besides the matched table row or rows.
-    final hasRest =
-        layout == _Layout.table &&
-        blocks.any((b) => !matched.contains(b) && b.line.trim().isNotEmpty);
-
-    final shown = layout == _Layout.table && !showRest ? matched : blocks;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -547,8 +615,8 @@ class _PageSection extends StatelessWidget {
           Text(note, style: _mutedNote),
           const SizedBox(height: AppSpacing.s2),
         ],
-        _BlockList(blocks: shown, ranges: ranges),
-        if (hasRest) ...[
+        _BlockList(blocks: plan.shown, ranges: ranges, leftOut: plan.leftOut),
+        if (plan.hasRest) ...[
           const SizedBox(height: AppSpacing.s2),
           const Divider(height: 1, thickness: 1, color: AppColors.border),
           _ToggleRow(
@@ -561,6 +629,32 @@ class _PageSection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What [_PageSection] shows of the page text.
+class _PagePlan {
+  final List<QuoteRange> ranges;
+
+  /// The blocks on screen, in order.
+  final List<PageBlock> shown;
+
+  /// The fields left out of the table rows on screen.
+  final Map<TableBlock, Set<TableField>> leftOut;
+
+  /// Whether "Show the rest of this page" is needed: other text, or a field
+  /// that was left out.
+  final bool hasRest;
+
+  /// Whether the page text on screen says TMUC.
+  final bool tmucVisible;
+
+  const _PagePlan({
+    required this.ranges,
+    required this.shown,
+    required this.leftOut,
+    required this.hasRest,
+    required this.tmucVisible,
+  });
 }
 
 /// A row of at least 44 px with a label and a chevron that turns when open.
@@ -754,7 +848,14 @@ class _BlockList extends StatelessWidget {
   final List<PageBlock> blocks;
   final List<QuoteRange> ranges;
 
-  const _BlockList({required this.blocks, required this.ranges});
+  /// Fields to leave out of a table row.
+  final Map<TableBlock, Set<TableField>> leftOut;
+
+  const _BlockList({
+    required this.blocks,
+    required this.ranges,
+    this.leftOut = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -788,6 +889,7 @@ class _BlockList extends StatelessWidget {
               child: _TableRowView(
                 block: block,
                 marked: markedItems(block, ranges),
+                hidden: leftOut[block] ?? const {},
               ),
             ),
           );
@@ -919,14 +1021,25 @@ class _TableRowView extends StatelessWidget {
   final TableBlock block;
   final Set<ItemSpan> marked;
 
-  const _TableRowView({required this.block, required this.marked});
+  /// Fields that are not shown (see [_leftOutFields]).
+  final Set<TableField> hidden;
+
+  const _TableRowView({
+    required this.block,
+    required this.marked,
+    this.hidden = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
+    final fields = [
+      for (final field in block.fields)
+        if (!hidden.contains(field)) field,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var f = 0; f < block.fields.length; f++) ...[
+        for (var f = 0; f < fields.length; f++) ...[
           if (f > 0)
             const Divider(height: 1, thickness: 1, color: AppColors.border),
           Padding(
@@ -934,10 +1047,10 @@ class _TableRowView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(block.fields[f].label, style: _mutedLabel),
+                Text(fields[f].label, style: _mutedLabel),
                 const SizedBox(height: AppSpacing.s1),
-                for (final item in block.fields[f].items) ...[
-                  if (item != block.fields[f].items.first)
+                for (final item in fields[f].items) ...[
+                  if (item != fields[f].items.first)
                     const SizedBox(height: AppSpacing.s1),
                   _item(item),
                 ],
