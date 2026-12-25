@@ -3,18 +3,38 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../utils/cancelled_status.dart';
 import '../../utils/ticket_filter_request.dart';
+import '../../utils/ticket_home_filter.dart';
+import '../../utils/ticket_period.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_chip_row.dart';
 import '../../widgets/ticket_card.dart';
 import '../../widgets/stream_error.dart';
 
+/// A ticket as the list needs it: its id and its saved fields.
+typedef TabTicket = ({String id, Map<String, dynamic> data});
+
 class IncomingTicketsScreen extends StatefulWidget {
   /// When this changes (a different [TicketFilterRequest.id]), the screen
-  /// selects the requested status and clears the search text.
+  /// selects the requested status, clears the search text and takes the
+  /// request's Home filter (or drops the old one when it has none).
   final TicketFilterRequest? filterRequest;
 
-  const IncomingTicketsScreen({super.key, this.filterRequest});
+  /// Whether this tab is on screen. When it becomes visible again without a
+  /// new request (the supervisor tapped Tickets in the bottom navigation), a
+  /// Home filter from an earlier visit is dropped. Opening a ticket and coming
+  /// back does not change it, so that keeps the filter.
+  final bool isActive;
+
+  /// The tickets, newest first. The app reads Firestore; tests pass their own.
+  final Stream<List<TabTicket>>? ticketsStream;
+
+  const IncomingTicketsScreen({
+    super.key,
+    this.filterRequest,
+    this.isActive = true,
+    this.ticketsStream,
+  });
 
   @override
   State<IncomingTicketsScreen> createState() => _IncomingTicketsScreenState();
@@ -36,6 +56,9 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
   String _searchQuery = "";
   String _selectedFilter = "All";
 
+  // A category or area (within a period) chosen on the Home screen, or null.
+  HomeTicketFilter? _home;
+
   // Bumped by every filter request, so the chip row scrolls the selected chip
   // into view even when the requested status is already selected.
   int _revealCount = 0;
@@ -50,14 +73,34 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
   void didUpdateWidget(IncomingTicketsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     final request = widget.filterRequest;
-    if (request == null || request.id == oldWidget.filterRequest?.id) return;
+    final isNewRequest =
+        request != null && request.id != oldWidget.filterRequest?.id;
 
-    setState(() {
-      _selectedFilter = request.status;
-      _searchController.clear();
-      _searchQuery = "";
-      _revealCount++;
-    });
+    if (isNewRequest) {
+      setState(() {
+        _selectedFilter = request.status;
+        _home = request.home;
+        _searchController.clear();
+        _searchQuery = "";
+        _revealCount++;
+      });
+    } else if (widget.isActive && !oldWidget.isActive && _home != null) {
+      // Opened from the bottom navigation: no filter from Home is kept. The
+      // status chip stays as it was.
+      setState(() => _home = null);
+    }
+  }
+
+  Stream<List<TabTicket>> _firestoreTickets() {
+    return FirebaseFirestore.instance
+        .collection('tickets')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => [
+            for (final doc in snapshot.docs) (id: doc.id, data: doc.data()),
+          ],
+        );
   }
 
   @override
@@ -98,11 +141,8 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
             },
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('tickets')
-                  .orderBy('createdAt', descending: true)
-                  .snapshots(),
+            child: StreamBuilder<List<TabTicket>>(
+              stream: widget.ticketsStream ?? _firestoreTickets(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -116,12 +156,14 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
                   );
                 }
 
-                final docs = snapshot.data?.docs ?? [];
+                final tickets = snapshot.data ?? const <TabTicket>[];
+                final home = _home;
+                final now = DateTime.now();
 
-                final filteredTickets = docs.where((doc) {
-                  final data = doc.data() as Map<String, dynamic>;
+                final filteredTickets = tickets.where((ticket) {
+                  final data = ticket.data;
                   final title = (data['title'] ?? '').toString().toLowerCase();
-                  final id = doc.id.toLowerCase();
+                  final id = ticket.id.toLowerCase();
                   final status = (data['status'] ?? '')
                       .toString()
                       .toUpperCase();
@@ -130,35 +172,62 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
                   final matchesSearch =
                       title.contains(query) || id.contains(query);
 
-                  final matchesFilter =
-                      _selectedFilter == 'All' || status == _selectedFilter;
+                  // Home leaves cancelled tickets out of its numbers, so under
+                  // "All" a Home filter does too. The Cancelled chip still
+                  // shows them.
+                  final matchesStatus = _selectedFilter == 'All'
+                      ? home == null || !CancelledStatus.isCancelled(status)
+                      : status == _selectedFilter;
 
-                  return matchesSearch && matchesFilter;
+                  final matchesHome =
+                      home == null ||
+                      home.matches(
+                        category: data['category'],
+                        area: data['area'],
+                        createdAt: createdAtOf(data['createdAt']),
+                        now: now,
+                      );
+
+                  return matchesSearch && matchesStatus && matchesHome;
                 }).toList();
 
-                if (filteredTickets.isEmpty) {
-                  return _buildEmptyState();
-                }
+                final Widget list = filteredTickets.isEmpty
+                    ? _buildEmptyState()
+                    : ListView.separated(
+                        // The floating nav bar sits over the bottom of the
+                        // screen. Inside a Scaffold with extendBody, the body's
+                        // bottom padding already includes the bar and the
+                        // device's safe area, so only a gap is added here.
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpacing.s4,
+                          AppSpacing.s4,
+                          AppSpacing.s4,
+                          MediaQuery.paddingOf(context).bottom + AppSpacing.s4,
+                        ),
+                        itemCount: filteredTickets.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.s3),
+                        itemBuilder: (context, index) {
+                          final ticket = filteredTickets[index];
+                          return _buildIncomingTicketCard(
+                            context,
+                            ticket.id,
+                            ticket.data,
+                          );
+                        },
+                      );
 
-                return ListView.separated(
-                  // The floating nav bar sits over the bottom of the screen.
-                  // Inside a Scaffold with extendBody, the body's bottom
-                  // padding already includes the bar and the device's safe
-                  // area, so only a gap is added here.
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.s4,
-                    AppSpacing.s4,
-                    AppSpacing.s4,
-                    MediaQuery.paddingOf(context).bottom + AppSpacing.s4,
-                  ),
-                  itemCount: filteredTickets.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.s3),
-                  itemBuilder: (context, index) {
-                    final doc = filteredTickets[index];
-                    final data = doc.data() as Map<String, dynamic>;
-                    return _buildIncomingTicketCard(context, doc.id, data);
-                  },
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (home != null)
+                      HomeFilterBar(
+                        label: home.label,
+                        count: filteredTickets.length,
+                        onClear: () => setState(() => _home = null),
+                      ),
+                    Expanded(child: list),
+                  ],
                 );
               },
             ),
@@ -229,6 +298,15 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
   }
 
   Widget _buildEmptyState() {
+    final home = _home;
+    if (home != null) {
+      return EmptyState(
+        icon: Icons.assignment_turned_in_outlined,
+        title: 'No tickets found',
+        subtitle: 'No tickets match ${home.label}.',
+      );
+    }
+
     String message;
     if (_selectedFilter == 'All') {
       message = "There are no tickets at the moment.";
@@ -241,6 +319,44 @@ class _IncomingTicketsScreenState extends State<IncomingTicketsScreen> {
       icon: Icons.assignment_turned_in_outlined,
       title: "All caught up!",
       subtitle: message,
+    );
+  }
+}
+
+/// Says which Home filter is on, how many tickets it shows, and clears it.
+class HomeFilterBar extends StatelessWidget {
+  /// For example "Network · This month".
+  final String label;
+  final int count;
+  final VoidCallback onClear;
+
+  const HomeFilterBar({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s4,
+        AppSpacing.s2,
+        AppSpacing.s2,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Showing: $label ($count)',
+              style: AppText.caption.copyWith(color: AppColors.inkMuted),
+            ),
+          ),
+          TextButton(onPressed: onClear, child: const Text('Clear')),
+        ],
+      ),
     );
   }
 }

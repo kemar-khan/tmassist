@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Monday 00:00 of the week [now] falls in (the same week the supervisor Home
-/// "This week" chart uses).
+/// Monday 00:00 of the week [now] falls in (the week the supervisor Home
+/// "This week" period and the technician Home chart use).
 DateTime startOfCurrentWeek(DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   return today.subtract(Duration(days: now.weekday - 1));

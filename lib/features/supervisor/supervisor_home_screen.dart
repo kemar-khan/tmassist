@@ -6,12 +6,13 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../utils/cancelled_status.dart';
 import '../../utils/pending_technicians.dart';
+import '../../utils/ticket_home_filter.dart';
+import '../../utils/ticket_period.dart';
 import 'pending_technicians_screen.dart';
-import '../../widgets/empty_state.dart';
 import '../../widgets/header_icon_badge.dart';
 import '../../widgets/home_header.dart';
-import '../../widgets/status_badge.dart';
 import '../../widgets/ticket_stub_pattern.dart';
+import 'home_category_area.dart';
 import 'incoming_tickets_screen.dart';
 import '../../widgets/stream_error.dart';
 
@@ -25,10 +26,16 @@ class SupervisorHomeScreen extends StatefulWidget {
   /// fall back to [onViewAllTickets] (no filter).
   final ValueChanged<String>? onOpenTicketsWithStatus;
 
+  /// Called when a category card or an area row is tapped, with the category
+  /// or area and the selected period, to open the Tickets tab with that
+  /// filter. When null, the Tickets list opens without a filter.
+  final ValueChanged<HomeTicketFilter>? onOpenTicketsWithFilter;
+
   const SupervisorHomeScreen({
     super.key,
     this.onViewAllTickets,
     this.onOpenTicketsWithStatus,
+    this.onOpenTicketsWithFilter,
   });
 
   @override
@@ -36,7 +43,9 @@ class SupervisorHomeScreen extends StatefulWidget {
 }
 
 class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
-  String? _selectedCategory;
+  // The period filter. It sets what Overview, Tickets by Category and Tickets
+  // by Area count; the action rows at the top ignore it.
+  TicketPeriod _period = TicketPeriod.month;
 
   // Technicians waiting for approval (role technician, approved false). Created
   // once; "rejected" is filtered in Dart by isPendingTechnician.
@@ -63,6 +72,15 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
     final openWithStatus = widget.onOpenTicketsWithStatus;
     if (openWithStatus != null) {
       openWithStatus(status);
+    } else {
+      _goToTickets();
+    }
+  }
+
+  void _openTicketsWithFilter(HomeTicketFilter filter) {
+    final open = widget.onOpenTicketsWithFilter;
+    if (open != null) {
+      open(filter);
     } else {
       _goToTickets();
     }
@@ -125,8 +143,8 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
                 );
               }
 
-              // CANCELLED tickets are left out of the totals, category cards,
-              // weekly chart and recent list (they stay visible in the Tickets tab).
+              // CANCELLED tickets are left out of every number on this screen
+              // (they stay visible in the Tickets tab).
               final docs = (ticketSnapshot.data?.docs ?? []).where((doc) {
                 final data = doc.data() as Map<String, dynamic>;
                 return !CancelledStatus.isCancelled(data['status']);
@@ -146,45 +164,39 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
                 };
               }).toList();
 
-              final totalTickets = tickets.length;
+              // The two action rows always show the current counts, whatever
+              // the period filter says.
               final newTickets = tickets
                   .where((t) => t['status'] == 'NEW')
-                  .length;
-              final assignedTickets = tickets
-                  .where((t) => t['status'] == 'ASSIGNED')
-                  .length;
-              final inProgressTickets = tickets
-                  .where((t) => t['status'] == 'IN_PROGRESS')
                   .length;
               final resolvedTickets = tickets
                   .where((t) => t['status'] == 'RESOLVED')
                   .length;
-              final closedTickets = tickets
-                  .where((t) => t['status'] == 'CLOSED')
-                  .length;
-              final weeklyCounts = _getWeeklyTicketCounts(tickets);
-              final maxWeeklyCount = weeklyCounts.values.isEmpty
-                  ? 0
-                  : weeklyCounts.values.reduce((a, b) => a > b ? a : b);
-              final weeklyFactors = {
-                for (final e in weeklyCounts.entries)
-                  e.key: _getBarHeightFactor(e.value, maxWeeklyCount),
-              };
 
-              const categoryKeys = ['Network', 'Hardware', 'Software', 'Other'];
-
+              // Overview, Tickets by Category and Tickets by Area count the
+              // tickets created in the chosen period.
+              final now = DateTime.now();
+              final overview = statusCountsInPeriod(
+                [
+                  for (final t in tickets)
+                    (status: t['status'], createdAt: t['createdAt']),
+                ],
+                _period,
+                now,
+              );
+              final inPeriodTickets = [
+                for (final t in tickets)
+                  if (inPeriod(createdAtOf(t['createdAt']), _period, now)) t,
+              ];
               final categoryTotals = {
-                for (final c in categoryKeys)
-                  c: tickets.where((t) => _categoryOf(t) == c).length,
+                for (final c in homeCategories)
+                  c: inPeriodTickets
+                      .where((t) => categoryOfTicket(t['category']) == c)
+                      .length,
               };
-
-              final filteredTickets = _selectedCategory == null
-                  ? tickets
-                  : tickets
-                        .where((t) => _categoryOf(t) == _selectedCategory)
-                        .toList();
-              final isFiltering = _selectedCategory != null;
-              final shownLimit = isFiltering ? 10 : 3;
+              final areaCounts = countByArea([
+                for (final t in inPeriodTickets) t['area'],
+              ]);
 
               return StreamBuilder<QuerySnapshot>(
                 stream: _pendingStream,
@@ -204,36 +216,20 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
                       pendingTechnicians: pendingCount,
                       onOpenPendingTechnicians: _openPendingTechnicians,
                       supervisorName: supervisorName,
-                      totalTickets: totalTickets,
                       newTickets: newTickets,
-                      assignedTickets: assignedTickets,
-                      inProgressTickets: inProgressTickets,
                       resolvedTickets: resolvedTickets,
-                      closedTickets: closedTickets,
-                      weeklyCounts: weeklyCounts,
-                      weeklyFactors: weeklyFactors,
-                      categoryKeys: categoryKeys,
+                      overview: overview,
+                      period: _period,
+                      onPeriodChanged: (p) => setState(() => _period = p),
                       categoryTotals: categoryTotals,
-                      selectedCategory: _selectedCategory,
-                      filteredCount: filteredTickets.length,
-                      recentTickets: filteredTickets.length > shownLimit
-                          ? filteredTickets.sublist(0, shownLimit)
-                          : filteredTickets,
-                      onViewAll: () => _openTickets('All'),
+                      areaCounts: areaCounts,
                       onOpenNew: () => _openTickets('NEW'),
                       onOpenAwaitingSignOff: () => _openTickets('RESOLVED'),
-                      onCategoryTap: (cat) => setState(
-                        () => _selectedCategory = _selectedCategory == cat
-                            ? null
-                            : cat,
+                      onCategoryTap: (cat) => _openTicketsWithFilter(
+                        HomeTicketFilter(category: cat, period: _period),
                       ),
-                      onClearFilter: () => setState(() {
-                        _selectedCategory = null;
-                      }),
-                      onOpenTicket: (ticketId) => Navigator.pushNamed(
-                        context,
-                        '/supervisor/ticket',
-                        arguments: ticketId,
+                      onAreaTap: (area) => _openTicketsWithFilter(
+                        HomeTicketFilter(area: area, period: _period),
                       ),
                     ),
                   );
@@ -245,100 +241,35 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
       ),
     );
   }
-
-  String _categoryOf(Map<String, dynamic> t) {
-    final c = (t['category'] ?? '').toString();
-    return const ['Network', 'Hardware', 'Software'].contains(c) ? c : 'Other';
-  }
-
-  Map<String, int> _getWeeklyTicketCounts(List<Map<String, dynamic>> tickets) {
-    final counts = {
-      'Mon': 0,
-      'Tue': 0,
-      'Wed': 0,
-      'Thu': 0,
-      'Fri': 0,
-      'Sat': 0,
-      'Sun': 0,
-    };
-
-    for (final ticket in tickets) {
-      final createdAt = ticket['createdAt'];
-      if (createdAt is! Timestamp) continue;
-
-      final date = createdAt.toDate();
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final startOfWeek = today.subtract(
-        Duration(days: now.weekday - 1),
-      ); // this Monday
-      if (date.isBefore(startOfWeek)) continue;
-
-      switch (date.weekday) {
-        case DateTime.monday:
-          counts['Mon'] = counts['Mon']! + 1;
-          break;
-        case DateTime.tuesday:
-          counts['Tue'] = counts['Tue']! + 1;
-          break;
-        case DateTime.wednesday:
-          counts['Wed'] = counts['Wed']! + 1;
-          break;
-        case DateTime.thursday:
-          counts['Thu'] = counts['Thu']! + 1;
-          break;
-        case DateTime.friday:
-          counts['Fri'] = counts['Fri']! + 1;
-          break;
-        case DateTime.saturday:
-          counts['Sat'] = counts['Sat']! + 1;
-          break;
-        case DateTime.sunday:
-          counts['Sun'] = counts['Sun']! + 1;
-          break;
-      }
-    }
-
-    return counts;
-  }
-
-  double _getBarHeightFactor(int count, int maxCount) {
-    if (maxCount == 0) return 0.1;
-    return count / maxCount < 0.1 ? 0.1 : count / maxCount;
-  }
 }
 
 /// The dashboard body. Separate from [SupervisorHomeScreen] so it can be built
 /// without Firebase; the screen computes every value and passes it in.
 class SupervisorHomeContent extends StatelessWidget {
   final String supervisorName;
-  final int totalTickets;
+
+  /// The two action rows: tickets waiting to be assigned and tickets waiting
+  /// for sign-off. Current counts; the period filter does not change them.
   final int newTickets;
-  final int assignedTickets;
-  final int inProgressTickets;
   final int resolvedTickets;
-  final int closedTickets;
 
-  /// Tickets created this week per day (keys Mon to Sun), and the bar height
-  /// factor (0 to 1) for each.
-  final Map<String, int> weeklyCounts;
-  final Map<String, double> weeklyFactors;
+  /// The tickets created in [period], by status (the Overview rows).
+  final StatusCounts overview;
 
-  final List<String> categoryKeys;
+  /// The period filter, and the change of it. It sets what Overview, Tickets
+  /// by Category and Tickets by Area count.
+  final TicketPeriod period;
+  final ValueChanged<TicketPeriod> onPeriodChanged;
+
+  /// Tickets created in [period] for each category, and for each area that has
+  /// tickets (highest first).
   final Map<String, int> categoryTotals;
-  final String? selectedCategory;
+  final List<MapEntry<String, int>> areaCounts;
 
-  /// Number of tickets matching the filter (for the "Showing" line), and the
-  /// rows actually listed.
-  final int filteredCount;
-  final List<Map<String, dynamic>> recentTickets;
-
-  final VoidCallback onViewAll;
   final VoidCallback onOpenNew;
   final VoidCallback onOpenAwaitingSignOff;
   final ValueChanged<String> onCategoryTap;
-  final VoidCallback onClearFilter;
-  final ValueChanged<String> onOpenTicket;
+  final ValueChanged<String> onAreaTap;
 
   /// Technician requests waiting for approval, and the tap on that card.
   final int pendingTechnicians;
@@ -349,25 +280,17 @@ class SupervisorHomeContent extends StatelessWidget {
     required this.pendingTechnicians,
     required this.onOpenPendingTechnicians,
     required this.supervisorName,
-    required this.totalTickets,
     required this.newTickets,
-    required this.assignedTickets,
-    required this.inProgressTickets,
     required this.resolvedTickets,
-    required this.closedTickets,
-    required this.weeklyCounts,
-    required this.weeklyFactors,
-    required this.categoryKeys,
+    required this.overview,
+    required this.period,
+    required this.onPeriodChanged,
     required this.categoryTotals,
-    required this.selectedCategory,
-    required this.filteredCount,
-    required this.recentTickets,
-    required this.onViewAll,
+    required this.areaCounts,
     required this.onOpenNew,
     required this.onOpenAwaitingSignOff,
     required this.onCategoryTap,
-    required this.onClearFilter,
-    required this.onOpenTicket,
+    required this.onAreaTap,
   });
 
   static const _categoryIcons = {
@@ -412,13 +335,13 @@ class SupervisorHomeContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: AppSpacing.s6),
-                _buildOverview(),
+                PeriodSegments(period: period, onChanged: onPeriodChanged),
                 const SizedBox(height: AppSpacing.s6),
-                _buildThisWeek(),
+                _buildOverview(),
                 const SizedBox(height: AppSpacing.s6),
                 _buildCategories(),
                 const SizedBox(height: AppSpacing.s6),
-                _buildRecent(),
+                _buildAreas(),
               ],
             ),
           ),
@@ -457,18 +380,30 @@ class SupervisorHomeContent extends StatelessWidget {
 
   Widget _buildOverview() {
     final rows = [
-      _OverviewData('New', newTickets, AppColors.chartNew),
-      _OverviewData('Assigned', assignedTickets, AppColors.chartAssigned),
-      _OverviewData('In Progress', inProgressTickets, AppColors.chartProgress),
-      _OverviewData('Resolved', resolvedTickets, AppColors.chartResolved),
-      _OverviewData('Closed', closedTickets, AppColors.chartClosed),
+      _OverviewData('New', overview.of('NEW'), AppColors.chartNew),
+      _OverviewData(
+        'Assigned',
+        overview.of('ASSIGNED'),
+        AppColors.chartAssigned,
+      ),
+      _OverviewData(
+        'In Progress',
+        overview.of('IN_PROGRESS'),
+        AppColors.chartProgress,
+      ),
+      _OverviewData(
+        'Resolved',
+        overview.of('RESOLVED'),
+        AppColors.chartResolved,
+      ),
+      _OverviewData('Closed', overview.of('CLOSED'), AppColors.chartClosed),
     ];
     final largest = rows.fold<int>(0, (m, r) => r.count > m ? r.count : m);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader('Overview', trailing: '$totalTickets tickets in total'),
+        _sectionHeader('Overview', trailing: ticketCountText(overview.total)),
         const SizedBox(height: AppSpacing.s3),
         Container(
           padding: const EdgeInsets.symmetric(
@@ -486,47 +421,20 @@ class SupervisorHomeContent extends StatelessWidget {
     );
   }
 
-  Widget _buildThisWeek() {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final weekTotal = weeklyCounts.values.fold<int>(0, (a, b) => a + b);
-    final maxCount = weeklyCounts.values.fold<int>(0, (m, v) => v > m ? v : m);
-    // First day with the highest count; nothing is highlighted on an empty
-    // week.
-    final busiest = maxCount == 0
-        ? null
-        : days.firstWhere((d) => (weeklyCounts[d] ?? 0) == maxCount);
-
-    final label =
-        'Tickets created this week: ${[for (final d in days) '$d ${weeklyCounts[d] ?? 0}'].join(', ')}';
-
+  /// "Tickets by Area": the area card, with its heading.
+  Widget _buildAreas() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader('This week', trailing: '$weekTotal tickets created'),
+        Text(
+          'Tickets by Area',
+          style: AppText.heading.copyWith(color: AppColors.ink),
+        ),
         const SizedBox(height: AppSpacing.s3),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.s4),
-          decoration: _cardDecoration,
-          child: Semantics(
-            label: label,
-            excludeSemantics: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < days.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpacing.s3),
-                  Expanded(
-                    child: _WeekBar(
-                      day: days[i],
-                      count: weeklyCounts[days[i]] ?? 0,
-                      factor: weeklyFactors[days[i]] ?? 0,
-                      highlighted: days[i] == busiest,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+        TicketsByAreaCard(
+          entries: areaCounts,
+          period: period,
+          onTapArea: onAreaTap,
         ),
       ],
     );
@@ -538,21 +446,20 @@ class SupervisorHomeContent extends StatelessWidget {
         icon: _categoryIcons[cat] ?? Icons.more_horiz_rounded,
         name: cat,
         count: categoryTotals[cat] ?? 0,
-        selected: selectedCategory == cat,
         onTap: () => onCategoryTap(cat),
       ),
     );
 
     final rows = <Widget>[];
-    for (var i = 0; i < categoryKeys.length; i += 2) {
+    for (var i = 0; i < homeCategories.length; i += 2) {
       if (i > 0) rows.add(const SizedBox(height: AppSpacing.s3));
       rows.add(
         Row(
           children: [
-            tile(categoryKeys[i]),
+            tile(homeCategories[i]),
             const SizedBox(width: AppSpacing.s3),
-            if (i + 1 < categoryKeys.length)
-              tile(categoryKeys[i + 1])
+            if (i + 1 < homeCategories.length)
+              tile(homeCategories[i + 1])
             else
               const Spacer(),
           ],
@@ -568,69 +475,11 @@ class SupervisorHomeContent extends StatelessWidget {
           style: AppText.heading.copyWith(color: AppColors.ink),
         ),
         Text(
-          'Tap a card to filter the ticket list below.',
+          'Tap a category to see its tickets.',
           style: AppText.caption.copyWith(color: AppColors.inkMuted),
         ),
         const SizedBox(height: AppSpacing.s3),
         ...rows,
-      ],
-    );
-  }
-
-  Widget _buildRecent() {
-    final isFiltering = selectedCategory != null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Recent Tickets',
-                style: AppText.heading.copyWith(color: AppColors.ink),
-              ),
-            ),
-            TextButton(onPressed: onViewAll, child: const Text('View All')),
-          ],
-        ),
-        if (isFiltering)
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Showing: $selectedCategory ($filteredCount)',
-                  style: AppText.caption.copyWith(color: AppColors.inkMuted),
-                ),
-              ),
-              TextButton(onPressed: onClearFilter, child: const Text('Clear')),
-            ],
-          ),
-        if (recentTickets.isEmpty)
-          const EmptyState(
-            icon: Icons.confirmation_number_outlined,
-            title: 'No tickets found.',
-          )
-        else
-          Container(
-            decoration: _cardDecoration,
-            child: ClipRRect(
-              borderRadius: AppRadius.brLg,
-              child: Column(
-                children: [
-                  for (var i = 0; i < recentTickets.length; i++) ...[
-                    if (i > 0)
-                      const Divider(height: 1, color: AppColors.border),
-                    _RecentRow(
-                      ticket: recentTickets[i],
-                      onTap: () =>
-                          onOpenTicket(recentTickets[i]['id'].toString()),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -862,69 +711,18 @@ class _OverviewRow extends StatelessWidget {
   }
 }
 
-/// One day of the weekly chart: count, bar, day name.
-class _WeekBar extends StatelessWidget {
-  final String day;
-  final int count;
-  final double factor;
-  final bool highlighted;
-
-  const _WeekBar({
-    required this.day,
-    required this.count,
-    required this.factor,
-    required this.highlighted,
-  });
-
-  static const double _maxBarHeight = 96;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$count',
-          style: AppText.caption.copyWith(
-            color: highlighted ? AppColors.primary : AppColors.inkMuted,
-            fontWeight: highlighted ? FontWeight.w700 : null,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s1),
-        Container(
-          height: _maxBarHeight * factor,
-          decoration: BoxDecoration(
-            color: highlighted ? AppColors.primary : AppColors.chartMuted,
-            borderRadius: AppRadius.brSm,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s2),
-        Text(
-          day,
-          maxLines: 1,
-          style: AppText.caption.copyWith(
-            color: highlighted ? AppColors.primary : AppColors.inkMuted,
-            fontWeight: highlighted ? FontWeight.w700 : null,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Selectable category count; tapping it filters the recent list.
+/// A category and its count; tapping it opens the Tickets tab with that
+/// category.
 class _CategoryTile extends StatelessWidget {
   final IconData icon;
   final String name;
   final int count;
-  final bool selected;
   final VoidCallback onTap;
 
   const _CategoryTile({
     required this.icon,
     required this.name,
     required this.count,
-    required this.selected,
     required this.onTap,
   });
 
@@ -932,18 +730,13 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      selected: selected,
       label: '$name, $count',
       excludeSemantics: true,
       child: Container(
         decoration: BoxDecoration(
-          color: selected ? AppColors.primaryTint : AppColors.surfaceCard,
+          color: AppColors.surfaceCard,
           borderRadius: AppRadius.brLg,
-          // Same width in both states so the tile does not change size.
-          border: Border.all(
-            color: selected ? AppColors.primary : Colors.transparent,
-            width: 2,
-          ),
+          border: Border.all(color: Colors.transparent, width: 2),
           boxShadow: AppShadows.card,
         ),
         child: Material(
@@ -964,12 +757,8 @@ class _CategoryTile extends StatelessWidget {
                     Container(
                       width: 36,
                       height: 36,
-                      decoration: BoxDecoration(
-                        // White on the selected tile, so the circle stays
-                        // visible against the tint.
-                        color: selected
-                            ? AppColors.surfaceCard
-                            : AppColors.primaryTint,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryTint,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(icon, size: 20, color: AppColors.primary),
@@ -998,65 +787,6 @@ class _CategoryTile extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One line of the recent tickets card.
-class _RecentRow extends StatelessWidget {
-  final Map<String, dynamic> ticket;
-  final VoidCallback onTap;
-
-  const _RecentRow({required this.ticket, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final assignedName = (ticket['technicianName'] ?? '').toString();
-    final technicianId = ticket['technicianId'];
-    final status = (ticket['status'] ?? 'NEW').toString().toUpperCase();
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s4,
-            vertical: AppSpacing.s3,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (ticket['title'] ?? '').toString(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.heading.copyWith(color: AppColors.ink),
-                    ),
-                    Text(
-                      assignedName.isNotEmpty
-                          ? "Assigned: $assignedName"
-                          : technicianId != null
-                          ? "Assigned (ID: ${technicianId.toString().substring(0, 8)}...)"
-                          : "Unassigned",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption.copyWith(
-                        color: AppColors.inkMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              StatusBadge(status: status),
-            ],
           ),
         ),
       ),

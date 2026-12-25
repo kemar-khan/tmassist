@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import '../../utils/ticket_filter_request.dart';
+import '../../utils/ticket_home_filter.dart';
 import '../../widgets/app_bottom_nav.dart';
 import 'supervisor_home_screen.dart';
 import 'incoming_tickets_screen.dart';
@@ -26,6 +27,19 @@ class _SupervisorMainScreenState extends State<SupervisorMainScreen> {
       _ticketsFilterRequest = TicketFilterRequest(
         status: status,
         id: (_ticketsFilterRequest?.id ?? 0) + 1,
+      );
+      _selectedIndex = 1;
+    });
+  }
+
+  // A tap on a Home category card or area row: the Tickets tab with status
+  // "All" and that category or area, within the period shown on Home.
+  void _openTicketsWithHomeFilter(HomeTicketFilter filter) {
+    setState(() {
+      _ticketsFilterRequest = TicketFilterRequest(
+        status: 'All',
+        id: (_ticketsFilterRequest?.id ?? 0) + 1,
+        home: filter,
       );
       _selectedIndex = 1;
     });
@@ -69,8 +83,12 @@ class _SupervisorMainScreenState extends State<SupervisorMainScreen> {
       SupervisorHomeScreen(
         onViewAllTickets: () => _onItemTapped(1),
         onOpenTicketsWithStatus: _openTicketsWithStatus,
+        onOpenTicketsWithFilter: _openTicketsWithHomeFilter,
       ),
-      IncomingTicketsScreen(filterRequest: _ticketsFilterRequest),
+      IncomingTicketsScreen(
+        filterRequest: _ticketsFilterRequest,
+        isActive: _selectedIndex == 1,
+      ),
       const TechnicianPerformanceScreen(),
       const SupervisorProfileScreen(),
     ];

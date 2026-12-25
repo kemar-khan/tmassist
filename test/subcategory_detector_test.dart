@@ -373,10 +373,7 @@ void main() {
         run('certain sites will not load', 'Other').subcategory,
         'general',
       );
-      expect(
-        run('some apps will not load', 'Network').subcategory,
-        'general',
-      );
+      expect(run('some apps will not load', 'Network').subcategory, 'general');
       // No app or site names were added as terms.
       expect(run('Netflix will not load', 'Network').subcategory, 'general');
     });
@@ -394,7 +391,10 @@ void main() {
         run('kabel lan tak connect pada pc', 'Other').subcategory,
         'lan_connection',
       );
-      expect(run('lan port not working', 'Other').subcategory, 'lan_connection');
+      expect(
+        run('lan port not working', 'Other').subcategory,
+        'lan_connection',
+      );
     });
 
     test('lights-off phrases -> ont_failure', () {
