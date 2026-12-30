@@ -9,7 +9,7 @@ import 'package:tmassist/features/technician/source_sheet.dart';
 const _markTint = Color(0xFFFFE3C7);
 const _thisStep = 'This step';
 const _source = 'TM Training Deck, p. 63';
-const _showRest = 'Show the rest of this page';
+const _showRest = 'Show more from this page';
 const _showLess = 'Show less';
 const _where = 'Where This Came From';
 
@@ -135,7 +135,7 @@ void main() {
             'A second line.\nThird line here.',
       );
 
-      expect(find.text('What the TM Page Says'), findsOneWidget);
+      expect(find.text('From the TM Page'), findsOneWidget);
       final spans = marked(tester);
       expect([for (final s in spans) s.text], ['the LED is green']);
       expect(spans.single.style!.fontWeight, FontWeight.w700);
@@ -164,7 +164,7 @@ void main() {
     });
 
     testWidgets(
-      'a table row shows its fields in order; Next Action (TMUC) waits',
+      'a table row shows its fields in order; Next Action (TMUC) is never shown',
       (tester) async {
         await pumpSheet(
           tester,
@@ -189,20 +189,18 @@ void main() {
         // The first fields' values are there too.
         expect(find.text('Power'), findsOneWidget);
         expect(find.text('Light off'), findsOneWidget);
-        // Next Action says TMUC and the quote is not in it: left out at first.
+        // Next Action says TMUC and the quote is not in it: not shown.
         expect(find.text('Next Action'), findsNothing);
         // Only the matched row; the other rows wait behind the button.
         expect(find.text('Internet (WAN)'), findsNothing);
 
-        // Opened, every field of every row is there, in order.
+        // Opened, the other rows come in, but this Next Action never does: the
+        // other three rows keep theirs.
         await tester.ensureVisible(find.text(_showRest));
         await tester.tap(find.text(_showRest));
         await tester.pumpAndSettle();
-        expect(find.text('Next Action'), findsNWidgets(4));
-        expect(
-          top(tester, find.text('Next Action').at(1)),
-          greaterThan(top(tester, find.text('Investigation Result').at(1))),
-        );
+        expect(find.text('Next Action'), findsNWidgets(3));
+        expect(find.textContaining('TMUC'), findsNothing);
       },
     );
 
@@ -275,7 +273,7 @@ void main() {
       },
     );
 
-    testWidgets('the button appears for other text or a left-out field', (
+    testWidgets('the button appears only when the page has other text', (
       tester,
     ) async {
       const quote = 'Check if power supply at RG is properly connected';
@@ -286,11 +284,11 @@ void main() {
       expect(find.text('Next Action'), findsOneWidget);
       expect(find.text(_showRest), findsNothing);
 
-      // A row alone whose Next Action says TMUC: a field is left out, so the
-      // button is there even though the page has no other text.
+      // A row alone whose Next Action says TMUC: that field is not shown, and
+      // it is never shown, so there is nothing more to show: no button.
       await pumpSheet(tester, evidence: quote, pageText: _row);
       expect(find.text('Next Action'), findsNothing);
-      expect(find.text(_showRest), findsOneWidget);
+      expect(find.text(_showRest), findsNothing);
 
       // A row and a picture description: the picture is not page text.
       await pumpSheet(
@@ -365,118 +363,295 @@ void main() {
     });
   });
 
-  group('TMUC (the guide was written for customers)', () {
-    const quote = 'Check if power supply at RG is properly connected';
-    const nextAction = 'Call TMUC if power indicator is still OFF';
+  group('customer instructions to call TMUC', () {
+    const noteNew = 'Customer instructions to call TMUC are not shown.';
 
-    testWidgets('left out at first, shown with the rest of the page', (
-      tester,
-    ) async {
-      await pumpSheet(tester, evidence: quote, pageText: _row);
+    /// A table row. The quote 'The device is switched OFF' is in Description.
+    String row({
+      String description = 'The device is switched OFF',
+      String resolution = '1-Check the power 2-Replace the adapter',
+      String next = 'Check the cable again',
+    }) =>
+        'LED Indicator: Power | Status: Light off | Description: $description '
+        '| Resolution Procedure: $resolution | Investigation Result: Power '
+        'indicator still OFF | Next Action: $next';
+    const inDescription = 'The device is switched OFF';
 
-      expect(find.text('Next Action'), findsNothing);
-      expect(find.text(nextAction), findsNothing);
+    void expectNoNote() {
       expect(find.text(_customerNote), findsNothing);
-      expect(find.text(_showRest), findsOneWidget);
+      expect(find.text(noteNew), findsNothing);
+      expect(find.byKey(const ValueKey('customer-note')), findsNothing);
+      expect(find.textContaining('written for customers'), findsNothing);
+      expect(find.textContaining('not shown'), findsNothing);
+    }
 
-      await tester.ensureVisible(find.text(_showRest));
-      await tester.tap(find.text(_showRest));
-      await tester.pumpAndSettle();
-
-      // TM's text is there in full, and now the note says what to do.
-      expect(find.text('Next Action'), findsOneWidget);
-      expect(find.text(nextAction), findsOneWidget);
-      expect(find.text(_customerNote), findsOneWidget);
-      expect(find.text(_showLess), findsOneWidget);
-
-      await tester.ensureVisible(find.text(_showLess));
-      await tester.tap(find.text(_showLess));
-      await tester.pumpAndSettle();
-      expect(find.text('Next Action'), findsNothing);
-      expect(find.text(_customerNote), findsNothing);
-    });
-
-    testWidgets('kept when the quote is in it', (tester) async {
-      await pumpSheet(tester, evidence: nextAction, pageText: _row);
-
-      expect(find.text('Next Action'), findsOneWidget);
-      expect(find.text(nextAction), findsOneWidget);
-      expect(find.text(_thisStep), findsOneWidget);
-      // TMUC is on screen, so the note is too; nothing was left out.
-      expect(find.text(_customerNote), findsOneWidget);
-      expect(find.text(_showRest), findsNothing);
-    });
-
-    testWidgets('a Next Action without TMUC is always shown, with no note', (
-      tester,
-    ) async {
-      await pumpSheet(tester, evidence: quote, pageText: _rowNoTmuc);
-
-      expect(find.text('Next Action'), findsOneWidget);
-      expect(find.text('Check the cable again'), findsOneWidget);
-      expect(find.text(_customerNote), findsNothing);
-      expect(find.text(_showRest), findsNothing);
-    });
-
-    testWidgets('only the field "Next Action" is left out', (tester) async {
-      // TMUC in another field stays, and the note shows.
-      final other = _row.replaceFirst(
-        'Description: The device is switched OFF',
-        'Description: Call TMUC about the device',
-      );
-      await pumpSheet(tester, evidence: quote, pageText: other);
-      expect(find.text('Call TMUC about the device'), findsOneWidget);
-      expect(find.text('Next Action'), findsNothing);
-      expect(find.text(_customerNote), findsOneWidget);
-    });
-
-    testWidgets('the note shows only when TMUC is on screen', (tester) async {
-      // TMUC in running text.
-      await pumpSheet(
+    group('Next Action', () {
+      testWidgets('with TMUC: hidden in the first view and after opening', (
         tester,
-        evidence: 'the light stays off',
-        pageText: 'Call TMUC if the light stays off.',
-      );
-      expect(find.text(_customerNote), findsOneWidget);
-      expect(find.text('Call TMUC if the light stays off.'), findsOneWidget);
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText:
+              '${row(next: 'Call TMUC if the light stays off')}\nNote: more text.',
+        );
+        expect(find.text('Next Action'), findsNothing);
+        expect(find.textContaining('TMUC'), findsNothing);
+        expect(find.text(_showRest), findsOneWidget);
 
-      // No TMUC.
-      await pumpSheet(
+        await tester.ensureVisible(find.text(_showRest));
+        await tester.tap(find.text(_showRest));
+        await tester.pumpAndSettle();
+
+        // The other text comes in; the Next Action does not.
+        expect(find.text('Note: more text.'), findsOneWidget);
+        expect(find.text('Next Action'), findsNothing);
+        expect(find.textContaining('TMUC'), findsNothing);
+        expect(find.text('LED Indicator'), findsOneWidget);
+        expect(find.text('Investigation Result'), findsOneWidget);
+      });
+
+      testWidgets('any letter case, and in every row of the page', (
         tester,
-        evidence: 'the light stays off',
-        pageText: 'Check the cable if the light stays off.',
-      );
-      expect(find.text(_customerNote), findsNothing);
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: '',
+          pageText:
+              '${row(next: 'call tmuc now')}\n${row(next: 'Contact TMUC')}\n'
+              '${row(next: 'Wait for the light')}',
+        );
+        // Only the one without TMUC keeps its Next Action.
+        expect(find.text('Next Action'), findsOneWidget);
+        expect(find.text('Wait for the light'), findsOneWidget);
+        expect(
+          find.textContaining(RegExp('tmuc', caseSensitive: false)),
+          findsNothing,
+        );
+      });
 
-      // TMUC only in the page title or the picture description: not page text.
-      await pumpSheet(
-        tester,
-        evidence: 'the light stays off',
-        pageText:
-            'Check the cable if the light stays off.\n'
-            'Pictures on the page: A sign says call TMUC.',
-        title: 'TMUC contact',
-      );
-      expect(find.text(_customerNote), findsNothing);
-
-      // No page text at all.
-      await pumpSheet(tester, evidence: 'x y z', pageText: null);
-      expect(find.text(_customerNote), findsNothing);
+      testWidgets('without TMUC: always shown', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: '${row()}\nNote: more text.',
+        );
+        expect(find.text('Next Action'), findsOneWidget);
+        expect(find.text('Check the cable again'), findsOneWidget);
+        await tester.ensureVisible(find.text(_showRest));
+        await tester.tap(find.text(_showRest));
+        await tester.pumpAndSettle();
+        expect(find.text('Next Action'), findsOneWidget);
+      });
     });
 
-    testWidgets('the note is under the heading, above the page block', (
-      tester,
-    ) async {
-      await pumpSheet(
+    group('Resolution Procedure', () {
+      testWidgets('one numbered item hidden, the others keep their numbers', (
         tester,
-        evidence: 'the light stays off',
-        pageText: 'Call TMUC if the light stays off.',
-      );
-      final heading = top(tester, find.text('What the TM Page Says'));
-      final noteTop = top(tester, find.text(_customerNote));
-      final blockTop = top(tester, pageBlock());
-      expect(heading, lessThan(noteTop));
-      expect(noteTop, lessThan(blockTop));
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(
+            resolution:
+                '1-Check the power 2-If it fails, call TMUC 3-Replace the adapter',
+          ),
+        );
+        expect(find.text('Resolution Procedure'), findsOneWidget);
+        expect(find.text('1-Check the power'), findsOneWidget);
+        expect(find.text('3-Replace the adapter'), findsOneWidget);
+        // Item 2 is gone and nothing was renumbered.
+        expect(find.textContaining('call TMUC'), findsNothing);
+        expect(find.textContaining('2-'), findsNothing);
+        expect(find.text('2-Replace the adapter'), findsNothing);
+        expect(find.text('Next Action'), findsOneWidget);
+      });
+
+      testWidgets('the first item hidden: 2 and 3 stay 2 and 3', (
+        tester,
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(
+            resolution:
+                '1-Call TMUC first 2-Check the power 3-Replace the adapter',
+          ),
+        );
+        expect(find.text('2-Check the power'), findsOneWidget);
+        expect(find.text('3-Replace the adapter'), findsOneWidget);
+        expect(find.textContaining('1-'), findsNothing);
+      });
+
+      testWidgets('every item hidden: the label goes too', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(resolution: '1-Call TMUC 2-Or call TMUC again'),
+        );
+        expect(find.text('Resolution Procedure'), findsNothing);
+        expect(find.textContaining('TMUC'), findsNothing);
+        // The rest of the row is there.
+        expect(find.text('Description'), findsOneWidget);
+        expect(find.text('Investigation Result'), findsOneWidget);
+      });
+
+      testWidgets('a value that is not numbered is one item', (tester) async {
+        // With TMUC: hidden, label too.
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(
+            resolution: 'Call TMUC. TMUC will set an appointment with you',
+          ),
+        );
+        expect(find.text('Resolution Procedure'), findsNothing);
+        expect(find.textContaining('appointment'), findsNothing);
+
+        // Without TMUC: shown as TM wrote it.
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(resolution: 'Restart the unit and wait'),
+        );
+        expect(find.text('Resolution Procedure'), findsOneWidget);
+        expect(find.text('Restart the unit and wait'), findsOneWidget);
+      });
+
+      testWidgets('numbered items without TMUC are all shown', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(resolution: '1-Check the power 2-Replace the adapter'),
+        );
+        expect(find.text('1-Check the power'), findsOneWidget);
+        expect(find.text('2-Replace the adapter'), findsOneWidget);
+      });
+    });
+
+    group('the highlighted step is never hidden', () {
+      testWidgets('a numbered item that says TMUC', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: 'If it fails call TMUC',
+          pageText: row(
+            resolution:
+                '1-Check the power 2-If it fails, call TMUC 3-Call TMUC again',
+          ),
+        );
+        // The quoted item stays, in the "This step" box; the other TMUC item
+        // (item 3) is hidden.
+        expect(find.text('2-If it fails, call TMUC'), findsOneWidget);
+        expect(find.text(_thisStep), findsOneWidget);
+        expect(find.text('1-Check the power'), findsOneWidget);
+        expect(find.textContaining('Call TMUC again'), findsNothing);
+      });
+
+      testWidgets('a Next Action that says TMUC', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: 'Call TMUC if the light stays off',
+          pageText: row(next: 'Call TMUC if the light stays off'),
+        );
+        expect(find.text('Next Action'), findsOneWidget);
+        expect(find.text('Call TMUC if the light stays off'), findsOneWidget);
+        expect(find.text(_thisStep), findsOneWidget);
+      });
+
+      testWidgets('an unnumbered Resolution Procedure that says TMUC', (
+        tester,
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: 'TMUC will set an appointment with you',
+          pageText: row(
+            resolution: 'Call TMUC. TMUC will set an appointment with you',
+          ),
+        );
+        expect(find.text('Resolution Procedure'), findsOneWidget);
+        expect(
+          find.text('Call TMUC. TMUC will set an appointment with you'),
+          findsOneWidget,
+        );
+        expect(find.text(_thisStep), findsOneWidget);
+      });
+
+      testWidgets('only the highlighted one stays, the rest is cut', (
+        tester,
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: 'Call TMUC if the light stays off',
+          pageText: row(
+            resolution: '1-Call TMUC 2-Check the power',
+            next: 'Call TMUC if the light stays off',
+          ),
+        );
+        expect(find.text('Next Action'), findsOneWidget);
+        expect(find.text('2-Check the power'), findsOneWidget);
+        expect(find.text('1-Call TMUC'), findsNothing);
+      });
+    });
+
+    group('no note about TMUC', () {
+      testWidgets('not when something was hidden', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: inDescription,
+          pageText: row(next: 'Call TMUC'),
+        );
+        expect(find.text('Next Action'), findsNothing);
+        expectNoNote();
+      });
+
+      testWidgets('not when TMUC is visible either', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: 'Call TMUC if the light stays off',
+          pageText: row(next: 'Call TMUC if the light stays off'),
+        );
+        expect(find.textContaining('TMUC'), findsWidgets);
+        expectNoNote();
+      });
+
+      testWidgets('not for TMUC in a plain line', (tester) async {
+        await pumpSheet(
+          tester,
+          evidence: 'the light stays off',
+          pageText: 'Call TMUC if the light stays off.',
+        );
+        expectNoNote();
+      });
+    });
+
+    group('all other TM text is shown as written', () {
+      testWidgets('TMUC in another field or a plain line stays', (
+        tester,
+      ) async {
+        await pumpSheet(
+          tester,
+          evidence: '',
+          pageText:
+              '${row(description: 'Call TMUC about the device')}\n'
+              'Plain line: call TMUC here.',
+        );
+        expect(find.text('Call TMUC about the device'), findsOneWidget);
+        expect(find.text('Plain line: call TMUC here.'), findsOneWidget);
+        expect(find.text('Next Action'), findsOneWidget);
+      });
+
+      testWidgets('the real pages with TMUC show none of the instructions', (
+        tester,
+      ) async {
+        final pages = _realPages();
+        for (final id in ['G55', 'G56', 'G57', 'G59', 'G60']) {
+          await pumpSheet(tester, evidence: '', pageText: pages[id]!);
+          expect(find.textContaining('TMUC'), findsNothing, reason: id);
+          expectNoNote();
+          // The page itself is still there.
+          expect(find.text('LED Indicator'), findsWidgets, reason: id);
+        }
+      });
     });
   });
 
@@ -715,7 +890,7 @@ void main() {
       // This step comes before the TM page.
       expect(
         top(tester, find.text('This Step')),
-        lessThan(top(tester, find.text('What the TM Page Says'))),
+        lessThan(top(tester, find.text('From the TM Page'))),
       );
     });
 
@@ -775,7 +950,7 @@ void main() {
       );
       expect(find.text('This Step'), findsNothing);
       expect(find.text('Written by AI from the TM page'), findsNothing);
-      expect(find.text('What the TM Page Says'), findsOneWidget);
+      expect(find.text('From the TM Page'), findsOneWidget);
     });
   });
 
