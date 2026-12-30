@@ -645,7 +645,12 @@ class SupervisorTicketDetailView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _ReportText(label: 'Issue Summary', value: report['issueSummary']),
-          _ReportText(label: 'Steps Taken', value: report['stepsTaken']),
+          _ReportText(
+            label: 'Steps Taken',
+            value: (report['stepsTaken'] ?? '').toString().isEmpty
+                ? 'No steps recorded.'
+                : report['stepsTaken'],
+          ),
           if (counts != null)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.s3),

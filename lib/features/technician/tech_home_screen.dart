@@ -16,6 +16,7 @@ import '../../widgets/section_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/ticket_stub_pattern.dart';
 import '../../widgets/stream_error.dart';
+import '../../utils/checklist_summary.dart';
 
 /// A ticket as the technician Home shows it.
 class TechTicketItem {
@@ -30,7 +31,7 @@ class TechTicketItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  /// Number of checklist items, and how many of them are ticked.
+  /// Number of required checklist items, and how many of them are ticked.
   final int checklistTotal;
   final int checklistDone;
 
@@ -205,8 +206,7 @@ class _TechHomeScreenState extends State<TechHomeScreen> {
 
   TechTicketItem _toItem(QueryDocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
-    final items = data['checklistItems'];
-    final done = data['checklistDone'];
+    final checklist = checklistCounts(data);
     final createdAt = data['createdAt'];
     final updatedAt = data['updatedAt'];
     return TechTicketItem(
@@ -218,8 +218,8 @@ class _TechHomeScreenState extends State<TechHomeScreen> {
       area: (data['area'] ?? '').toString(),
       createdAt: createdAt is Timestamp ? createdAt.toDate() : null,
       updatedAt: updatedAt is Timestamp ? updatedAt.toDate() : null,
-      checklistTotal: items is List ? items.length : 0,
-      checklistDone: done is List ? done.where((e) => e == true).length : 0,
+      checklistTotal: checklist.total,
+      checklistDone: checklist.done,
     );
   }
 

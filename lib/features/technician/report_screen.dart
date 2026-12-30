@@ -18,6 +18,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/section_card.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/checklist_summary.dart';
+import '../../utils/optional_step.dart';
 import 'package:flutter/foundation.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -56,6 +57,8 @@ class _ReportScreenState extends State<ReportScreen>
 
   String _issueSummary = '';
   String _stepsTaken = '';
+  // The checklist state the report text was built from, kept with the draft.
+  String _draftSignature = '';
   String _proofUrl = '';
   bool _isUploadingProof = false;
 
@@ -129,7 +132,12 @@ class _ReportScreenState extends State<ReportScreen>
         } else if (draft != null) {
           // The generated sections count only when the draft was built from
           // the checklist the ticket has now; notes and photo always stay.
-          final restored = restoreDraft(draft, ticketData?['checklistItems']);
+          final restored = restoreDraft(
+            draft,
+            ticketData?['checklistItems'],
+            ticketData?['checklistDone'],
+          );
+          _draftSignature = (draft['checklistSignature'] ?? '').toString();
           _issueSummary = restored.issueSummary;
           _stepsTaken = restored.stepsTaken;
           _techNotesController.text = restored.notes;
@@ -165,30 +173,13 @@ class _ReportScreenState extends State<ReportScreen>
   ) {
     final description = data['description']?.toString() ?? '';
 
-    final rawItems = data['checklistItems'];
-    final checklistItems = rawItems == null
-        ? <Map<String, dynamic>>[]
-        : List<dynamic>.from(rawItems).map((e) {
-            if (e is Map) {
-              return Map<String, dynamic>.from(e);
-            } else {
-              return <String, dynamic>{'title': e.toString()};
-            }
-          }).toList();
-
-    final rawDone = data['checklistDone'];
-    final checklistDone = rawDone == null
-        ? <bool>[]
-        : List<dynamic>.from(rawDone).map((e) => e == true).toList();
-
-    final allSteps = <String>[];
-    for (int i = 0; i < checklistItems.length; i++) {
-      final isDone = i < checklistDone.length ? checklistDone[i] : false;
-      final title = checklistItems[i]['title']?.toString() ?? '';
-      allSteps.add('${isDone ? '✓' : '✗'} $title');
-    }
-
-    return (issueSummary: description, stepsTaken: allSteps.join('\n'));
+    return (
+      issueSummary: description,
+      stepsTaken: reportStepLines(
+        data['checklistItems'],
+        data['checklistDone'],
+      ),
+    );
   }
 
   Future<void> _generateReport(Map<String, dynamic> data) async {
@@ -200,13 +191,16 @@ class _ReportScreenState extends State<ReportScreen>
         () => _buildReportText(data),
       ).timeout(const Duration(seconds: 30));
 
-      // Nothing usable: stay as we were.
-      if (result.stepsTaken.trim().isEmpty) {
+      // No checklist: stay as we were. The steps may be empty on purpose (only
+      // the optional step, not ticked).
+      final items = data['checklistItems'];
+      if (items is! List || items.isEmpty) {
         if (mounted) _showGenerateError();
         return;
       }
 
       if (!mounted) return;
+      _draftSignature = checklistSignature(items, data['checklistDone']);
       setState(() {
         _issueSummary = result.issueSummary;
         _stepsTaken = result.stepsTaken;
@@ -223,7 +217,7 @@ class _ReportScreenState extends State<ReportScreen>
               'stepsTaken': result.stepsTaken,
               'technicianNotes': _techNotesController.text.trim(),
               'proofUrl': _proofUrl,
-              'checklistSignature': checklistSignature(data['checklistItems']),
+              'checklistSignature': _draftSignature,
             },
           )
           .catchError((_) {});
@@ -312,9 +306,7 @@ class _ReportScreenState extends State<ReportScreen>
         'stepsTaken': _stepsTaken,
         'technicianNotes': _techNotesController.text.trim(),
         'proofUrl': _proofUrl,
-        'checklistSignature': checklistSignature(
-          _ticketData?['checklistItems'],
-        ),
+        'checklistSignature': _draftSignature,
       },
     );
   }
@@ -493,7 +485,7 @@ class _ReportScreenState extends State<ReportScreen>
       stage: stage,
       issueSummary: _issueSummary,
       stepsTaken: _stepsTaken,
-      checklistLine: counts == null
+      checklistLine: counts == null || counts.total == 0
           ? ''
           : checklistSummaryLine(counts.done, counts.total),
       // Old submitted reports only; new reports have no resolution summary.
@@ -737,7 +729,9 @@ class ServiceReportView extends StatelessWidget {
         .where((l) => l.trim().isNotEmpty)
         .toList();
 
-    if (lines.isEmpty) return _textCard('Steps Taken', '');
+    if (lines.isEmpty) {
+      return _textCard('Steps Taken', _generated ? 'No steps recorded.' : '');
+    }
 
     return SectionCard(
       title: 'Steps Taken',
@@ -1116,7 +1110,7 @@ class ServiceReportView extends StatelessWidget {
                 const SizedBox(width: AppSpacing.s2),
                 Expanded(
                   child: Text(
-                    'Complete all checklist items to generate the report.',
+                    'Complete all required steps to generate the report.',
                     style: AppText.body.copyWith(color: AppColors.inkMuted),
                   ),
                 ),

@@ -12,6 +12,7 @@ import '../../widgets/status_style.dart';
 import '../../utils/friendly_error.dart';
 import '../../widgets/stream_error.dart';
 import '../../utils/assignment_label.dart';
+import '../../utils/checklist_toggle.dart';
 
 class TicketDetailScreen extends StatefulWidget {
   final String ticketId;
@@ -171,6 +172,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           ),
           isUpdating: _isUpdating,
           onStartJob: _startJob,
+          checklistItems: List.from(data['checklistItems'] ?? []),
           onOpenChecklist: () => Navigator.pushNamed(
             context,
             '/tech/checklist',
@@ -222,6 +224,9 @@ class TechJobDetailView extends StatelessWidget {
   final String outsideCoverageArea;
   final List<bool> checklistDone;
 
+  /// The saved `checklistItems`: the optional step need not be ticked.
+  final List<dynamic> checklistItems;
+
   /// True while START JOB is running: the button shows a spinner and ignores
   /// taps, and the content stays on screen.
   final bool isUpdating;
@@ -247,6 +252,7 @@ class TechJobDetailView extends StatelessWidget {
     this.assignmentType = '',
     this.outsideCoverageArea = '',
     required this.checklistDone,
+    this.checklistItems = const [],
     required this.isUpdating,
     required this.onStartJob,
     required this.onOpenChecklist,
@@ -467,8 +473,10 @@ class TechJobDetailView extends StatelessWidget {
     final isInProgress = lower == 'in_progress';
     final isResolved = lower == 'resolved';
     final isClosed = lower == 'closed';
-    final isChecklistDone =
-        checklistDone.isNotEmpty && checklistDone.every((d) => d);
+    final isChecklistDone = checklistComplete({
+      'checklistItems': checklistItems,
+      'checklistDone': checklistDone,
+    });
 
     final checklistEnabled = isInProgress;
     final reportEnabled =

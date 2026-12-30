@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/checklist_service.dart';
 import '../../core/services/rag_checklist_service.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../utils/checklist_summary.dart';
 import '../../utils/checklist_toggle.dart';
 import '../../utils/report_draft.dart';
 import '../../widgets/app_snack.dart';
@@ -579,8 +580,10 @@ class ChecklistView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = items.length;
-    final doneCount = done.where((d) => d).length;
-    final allDone = total > 0 && doneCount == total;
+    final progressData = {'checklistItems': items, 'checklistDone': done};
+    // Required steps only: the optional step is in neither number.
+    final counts = checklistCounts(progressData);
+    final allDone = checklistComplete(progressData);
 
     final basedOn = basedOnInfo(detectedSubcategory, detectedConfidence);
     final why = matchExplanation(
@@ -616,8 +619,10 @@ class ChecklistView extends StatelessWidget {
             _ProgressCard(
               title: ticketTitle,
               category: category,
-              done: doneCount,
-              total: total,
+              done: counts.done,
+              total: counts.total,
+              // A checklist with no required step has nothing to count.
+              showProgress: total == 0 || counts.total > 0,
             ),
             const SizedBox(height: AppSpacing.s4),
             if (total == 0)
@@ -695,7 +700,7 @@ class ChecklistView extends StatelessWidget {
 }
 
 /// The actions pinned under the checklist: "Ticket Ready for Report" (once
-/// every item is ticked) above "Regenerate Checklist".
+/// every required item is ticked) above "Regenerate Checklist".
 class _BottomBar extends StatelessWidget {
   final bool allDone;
   final bool isOpeningReport;
@@ -791,12 +796,14 @@ class _ProgressCard extends StatelessWidget {
   final String category;
   final int done;
   final int total;
+  final bool showProgress;
 
   const _ProgressCard({
     required this.title,
     required this.category,
     required this.done,
     required this.total,
+    required this.showProgress,
   });
 
   @override
@@ -838,43 +845,47 @@ class _ProgressCard extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: AppSpacing.s3),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Progress',
-                  style: AppText.caption.copyWith(color: AppColors.inkMuted),
+          if (showProgress) ...[
+            const SizedBox(height: AppSpacing.s3),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Progress',
+                    style: AppText.caption.copyWith(color: AppColors.inkMuted),
+                  ),
                 ),
-              ),
-              Text(
-                summary,
-                style: AppText.caption.copyWith(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.w700,
+                Text(
+                  summary,
+                  style: AppText.caption.copyWith(
+                    color: AppColors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          Semantics(
-            label: 'Checklist $done of $total done',
-            excludeSemantics: true,
-            child: ClipRRect(
-              borderRadius: AppRadius.brPill,
-              child: Container(
-                height: 8,
-                color: AppColors.border,
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: fraction,
-                  child: Container(
-                    color: complete ? AppColors.resolvedFg : AppColors.primary,
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s2),
+            Semantics(
+              label: 'Checklist $done of $total done',
+              excludeSemantics: true,
+              child: ClipRRect(
+                borderRadius: AppRadius.brPill,
+                child: Container(
+                  height: 8,
+                  color: AppColors.border,
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: fraction,
+                    child: Container(
+                      color: complete
+                          ? AppColors.resolvedFg
+                          : AppColors.primary,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

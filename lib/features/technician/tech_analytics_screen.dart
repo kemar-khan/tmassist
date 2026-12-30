@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../utils/area_grouping.dart';
 import '../../utils/cancelled_status.dart';
+import '../../utils/optional_step.dart';
 
 class TechAnalyticsScreen extends StatefulWidget {
   const TechAnalyticsScreen({super.key});
@@ -124,9 +125,11 @@ class _TechAnalyticsScreenState extends State<TechAnalyticsScreen> {
     double totalCompletionRate = 0;
     int ticketsWithChecklist = 0;
     for (final doc in docs) {
-      final raw = (doc.data() as Map<String, dynamic>)['checklistDone'];
-      if (raw == null) continue;
-      final done = List<bool>.from((raw as List).map((e) => e == true));
+      final data = doc.data() as Map<String, dynamic>;
+      final done = requiredStepFlags(
+        data['checklistItems'],
+        data['checklistDone'],
+      );
       if (done.isEmpty) continue;
       final completed = done.where((d) => d).length;
       totalCompletionRate += completed / done.length;

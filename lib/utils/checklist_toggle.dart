@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'optional_step.dart';
 
 /// The checklist flags with the item at [index] flipped. The list is padded
 /// with `false` first when it is shorter than [index] + 1, so a ticket whose
@@ -107,14 +108,15 @@ class ChecklistOverlay {
 }
 
 /// Whether the Service Report may be generated: `checklistItems` is not empty
-/// and each item has a true flag in `checklistDone`.
+/// and each required item has a true flag in `checklistDone` (see
+/// [isOptionalStep]).
 bool checklistComplete(Map<String, dynamic>? data) {
   final items = data?['checklistItems'];
   final done = data?['checklistDone'];
   if (items is! List || items.isEmpty) return false;
-  if (done is! List || done.length < items.length) return false;
   for (var i = 0; i < items.length; i++) {
-    if (done[i] != true) return false;
+    if (isOptionalStep(items[i])) continue;
+    if (done is! List || i >= done.length || done[i] != true) return false;
   }
   return true;
 }
