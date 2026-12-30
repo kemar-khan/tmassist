@@ -205,7 +205,7 @@ void main() {
 
     testWidgets('only the optional step: no count, ready', (tester) async {
       await pump(tester, [Map<String, dynamic>.from(_escalate)], [false]);
-      expect(find.text('Progress'), findsNothing);
+      expect(find.text('Required steps'), findsNothing);
       expect(find.textContaining('0 of 0'), findsNothing);
       expect(find.text('Ticket Ready for Report'), findsOneWidget);
     });

@@ -28,6 +28,6 @@ import 'optional_step.dart';
   return (done: done.toInt(), total: total.toInt());
 }
 
-/// "Checklist: X of Y Completed".
+/// "Required steps: X of Y completed".
 String checklistSummaryLine(int done, int total) =>
-    'Checklist: $done of $total Completed';
+    'Required steps: $done of $total completed';

@@ -851,7 +851,7 @@ class _ProgressCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Progress',
+                    'Required steps',
                     style: AppText.caption.copyWith(color: AppColors.inkMuted),
                   ),
                 ),

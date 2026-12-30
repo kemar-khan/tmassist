@@ -475,7 +475,7 @@ class _ReportScreenState extends State<ReportScreen>
         ? ReportStage.generated
         : ReportStage.before;
 
-    // The "Checklist: X of Y Completed" line: from the saved fields of a
+    // The "Required steps: X of Y completed" line: from the saved fields of a
     // submitted report (old reports have none), from the ticket before that.
     final counts = report != null
         ? savedChecklistCounts(report)
@@ -574,7 +574,7 @@ class ServiceReportView extends StatelessWidget {
   /// Legacy: only old submitted reports have one; shown only when not empty.
   final String resolutionSummary;
 
-  /// "Checklist: X of Y Completed", shown under Steps Taken; empty hides it.
+  /// "Required steps: X of Y completed", shown under Steps Taken; empty hides it.
   final String checklistLine;
 
   /// The editable notes (before submitting) and the notes saved with a

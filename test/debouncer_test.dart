@@ -120,8 +120,8 @@ void main() {
       );
     });
 
-    test('the line reads "Checklist: X of Y Completed"', () {
-      expect(checklistSummaryLine(5, 5), 'Checklist: 5 of 5 Completed');
+    test('the line reads "Required steps: X of Y completed"', () {
+      expect(checklistSummaryLine(5, 5), 'Required steps: 5 of 5 completed');
     });
   });
 }

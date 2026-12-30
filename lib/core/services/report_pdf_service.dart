@@ -75,7 +75,7 @@ class ReportPdfService {
     // Old reports have a resolution summary; new ones do not.
     final resolution = (report['resolutionSummary'] ?? '').toString().trim();
 
-    // "Checklist: X of Y Completed", when the report saved both counts.
+    // "Required steps: X of Y completed", when the report saved both counts.
     final savedCounts = savedChecklistCounts(report);
     final checklistLine = savedCounts == null
         ? null
