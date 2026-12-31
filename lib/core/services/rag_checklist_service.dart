@@ -23,8 +23,8 @@ class RagHttpException implements Exception {
 /// TM pages on the phone, let Gemini write steps from those pages, then check
 /// every step against its page. Two Gemini requests per checklist.
 ///
-/// Throws when Gemini cannot be reached; the caller then uses the no-AI
-/// checklist. It calls the REST API because the google_generative_ai package
+/// Throws when Gemini cannot be reached; the caller then uses the two system
+/// steps. It calls the REST API because the google_generative_ai package
 /// has no setting for the thinking level.
 class RagChecklistService {
   RagChecklistService({

@@ -1,5 +1,5 @@
-/// The Gemini model used by both AI features: the ticket suggestion and the
-/// technician checklist. Change it here only.
+/// The Gemini model of the ticket suggestion. The technician checklist takes
+/// its model from the RAG data file.
 ///
 /// Sampling settings (temperature, topP, topK) are not sent: Gemini 3.x
 /// models deprecate them.

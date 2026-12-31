@@ -26,10 +26,6 @@ const ChecklistMessage checklistGenerated = (
   text: 'Checklist generated successfully!',
   kind: SnackKind.success,
 );
-const ChecklistMessage checklistFromKnowledgeBase = (
-  text: 'AI was unavailable. The checklist uses the knowledge base steps.',
-  kind: SnackKind.info,
-);
 const ChecklistMessage checklistKeptAiUnavailable = (
   text: 'AI unavailable. Your current checklist was kept. Please try again.',
   kind: SnackKind.error,
@@ -44,12 +40,12 @@ const ChecklistMessage checklistFailed = (
 );
 
 /// One generate run, without any Firebase or Gemini of its own: [generate]
-/// asks for the items, [usedFallback] says whether they are not from the AI,
-/// [failure] why the AI checklist failed (see [failureSource]) and [save]
-/// writes them. Returns the message to show.
+/// asks for the items, [failure] says why the AI checklist failed (see
+/// [failureSource]; null when it did not) and [save] writes them. Returns the
+/// message to show.
 ///
 /// When a checklist already exists ([hasExisting]), [save] is called only for
-/// a real AI result: a fallback, an empty result, an error or a timeout keeps
+/// a real AI result: a failure, an empty result, an error or a timeout keeps
 /// the current checklist. A first-time run that fails saves the two system
 /// steps (see [failedChecklistItems]). [retrying] is "Try Again" on those
 /// steps.
@@ -57,7 +53,6 @@ Future<ChecklistMessage> runChecklistGeneration({
   required bool hasExisting,
   bool retrying = false,
   required Future<List<Map<String, Object>>> Function() generate,
-  required bool Function() usedFallback,
   String? Function()? failure,
   required Future<void> Function(
     List<Map<String, Object>> items,
@@ -70,11 +65,9 @@ Future<ChecklistMessage> runChecklistGeneration({
 
   List<Map<String, Object>> items;
   String? reason;
-  var fallback = false;
   try {
     items = await generate();
     reason = failure?.call();
-    fallback = usedFallback();
   } catch (e) {
     reason = failureSource(e);
     if (hasExisting) {
@@ -86,7 +79,7 @@ Future<ChecklistMessage> runChecklistGeneration({
     items = failedChecklistItems();
   }
 
-  if (hasExisting && (fallback || items.isEmpty)) {
+  if (hasExisting && (reason != null || items.isEmpty)) {
     return retrying && reason != null
         ? failed(reason)
         : checklistKeptAiUnavailable;
@@ -100,7 +93,7 @@ Future<ChecklistMessage> runChecklistGeneration({
     return checklistFailed;
   }
   if (reason != null) return failed(reason);
-  return fallback ? checklistFromKnowledgeBase : checklistGenerated;
+  return checklistGenerated;
 }
 
 /// The safety notes of every checklist, whatever the fault.
@@ -227,13 +220,10 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
         retrying: isFailedChecklist(ticketData['checklistSource']),
         generate: () => service
             .generateChecklist(
-              ticketId: widget.ticketId,
-              category: ticketData['category']?.toString() ?? 'Other',
               title: ticketData['title']?.toString() ?? '',
               description: ticketData['description']?.toString() ?? '',
             )
             .timeout(Timeouts.checklistGeneration),
-        usedFallback: () => service.lastUsedFallback,
         failure: () => service.lastFailure,
         save: (items, failure) => _saveChecklist(items, service, failure),
       );
@@ -291,46 +281,16 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final draftRef = db.collection('drafts').doc(widget.ticketId);
     final draftSnap = await draftRef.get();
     final batch = db.batch();
-    // The detected issue type is saved with the checklist, for the "Based
-    // on" label and for finding similar cases later.
-    final rule = service.lastDetection;
-    final decision = service.lastDecision;
-    final ai = service.lastAiClassification;
-    final rag = service.lastRag;
+    final rag = service.lastRag!;
     batch.update(db.collection('tickets').doc(widget.ticketId), {
       'checklistItems': items,
       'checklistDone': donelist,
-      // The FINAL result (Gemini's when valid, else the keyword rules'); the
-      // similar-cases lookup reads detectedSubcategory.
-      if (decision != null) ...{
-        'detectedSubcategory': decision.subcategory,
-        'detectedConfidence': decision.confidence,
-        'classificationSource': decision.source,
-      },
-      // Both results are kept; the ai fields are null when the AI failed.
-      'aiSubcategory': ai?.subcategory,
-      'aiConfidence': ai?.confidence,
-      'aiReason': ai?.reason,
-      if (rule != null) ...{
-        'ruleSubcategory': rule.subcategory,
-        'ruleConfidence': rule.confidence,
-      },
-      // `knowledge_base` shows the "AI unavailable" note; `rag` is a checklist
-      // made from the TM documents.
-      'checklistSource': service.lastUsedFallback
-          ? 'knowledge_base'
-          : (rag != null ? 'rag' : 'ai'),
-      if (rag != null) ...{
-        'ragProblem': rag.problem,
-        'ragCovered': rag.covered,
-        'ragPages': rag.pages,
-        'ragRemovedSteps': rag.removedSteps,
-      } else ...{
-        'ragProblem': FieldValue.delete(),
-        'ragCovered': FieldValue.delete(),
-        'ragPages': FieldValue.delete(),
-        'ragRemovedSteps': FieldValue.delete(),
-      },
+      // `rag`: a checklist made from the TM documents.
+      'checklistSource': 'rag',
+      'ragProblem': rag.problem,
+      'ragCovered': rag.covered,
+      'ragPages': rag.pages,
+      'ragRemovedSteps': rag.removedSteps,
       'updatedAt': FieldValue.serverTimestamp(),
     });
     if (draftSnap.exists) {

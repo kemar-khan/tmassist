@@ -21,7 +21,7 @@ void main() {
 
     Future<ChecklistMessage> run({
       required bool hasExisting,
-      bool fallback = false,
+      String? failure,
       List<Map<String, String>> items = _items,
       Object? generateError,
       Object? saveError,
@@ -32,7 +32,7 @@ void main() {
           if (generateError != null) throw generateError;
           return items;
         },
-        usedFallback: () => fallback,
+        failure: () => failure,
         save: (_, _) async {
           saves++;
           if (saveError != null) throw saveError;
@@ -47,8 +47,8 @@ void main() {
         expect(saves, 1);
       });
 
-      test('a fallback writes nothing', () async {
-        final m = await run(hasExisting: true, fallback: true);
+      test('a failed generation writes nothing', () async {
+        final m = await run(hasExisting: true, failure: 'unavailable');
         expect(m, checklistKeptAiUnavailable);
         expect(
           m.text,
@@ -97,13 +97,6 @@ void main() {
         expect(saves, 1);
       });
 
-      test('a fallback is saved and says so', () async {
-        final m = await run(hasExisting: false, fallback: true);
-        expect(m, checklistFromKnowledgeBase);
-        expect(m.text, contains('AI was unavailable'));
-        expect(saves, 1);
-      });
-
       test('an empty result writes nothing', () async {
         expect(await run(hasExisting: false, items: const []), checklistFailed);
         expect(saves, 0);
@@ -119,15 +112,15 @@ void main() {
       });
     });
 
-    test('the fallback flag is read after generation finishes', () async {
-      var fallback = true; // left over from before this run
+    test('the failure is read after generation finishes', () async {
+      String? failure = 'unavailable'; // left over from before this run
       final m = await runChecklistGeneration(
         hasExisting: true,
         generate: () async {
-          fallback = false;
+          failure = null;
           return _items;
         },
-        usedFallback: () => fallback,
+        failure: () => failure,
         save: (_, _) async => saves++,
       );
       expect(m, checklistGenerated);

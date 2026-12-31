@@ -99,7 +99,6 @@ void main() {
         if (error != null) throw error;
         return reason == null ? _ragItems : failedChecklistItems();
       },
-      usedFallback: () => reason != null,
       failure: () => reason,
       save: (items, failure) async {
         saved = items;
