@@ -10,8 +10,9 @@ import '../../utils/cancelled_status.dart';
 import '../../utils/category_icons.dart';
 import '../../utils/report_dates.dart';
 import '../../utils/week_utils.dart';
-import '../../widgets/header_icon_badge.dart';
 import '../../widgets/home_header.dart';
+import '../../utils/notifications.dart';
+import '../../widgets/notification_bell.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/ticket_stub_pattern.dart';
@@ -111,6 +112,8 @@ class _TechHomeScreenState extends State<TechHomeScreen> {
   List<String>? _coverageAreas; // null until the user document has arrived
   List<QueryDocumentSnapshot> _docs = [];
   bool _ticketsLoaded = false;
+  // True while the ticket list is only the local copy.
+  bool _fromCache = true;
   Object? _error;
 
   // When each resolved ticket's report was submitted. Shared with the
@@ -160,6 +163,7 @@ class _TechHomeScreenState extends State<TechHomeScreen> {
             if (!mounted) return;
             setState(() {
               _docs = snap.docs;
+              _fromCache = snap.metadata.isFromCache;
               _ticketsLoaded = true;
               _error = null;
             });
@@ -266,6 +270,15 @@ class _TechHomeScreenState extends State<TechHomeScreen> {
       ];
 
       child = TechHomeContent(
+        bell: NotificationBell(
+          role: NotificationRole.technician,
+          uid: firebaseUser.uid,
+          tickets: [
+            for (final doc in _docs)
+              (id: doc.id, data: doc.data() as Map<String, dynamic>),
+          ],
+          settled: _docs.isNotEmpty || !_fromCache,
+        ),
         name: _fullName ?? firebaseUser.email?.split('@').first ?? 'Technician',
         today: now,
         coverageAreas: _coverageAreas,
@@ -324,8 +337,12 @@ class TechHomeContent extends StatelessWidget {
   final ValueChanged<String> onOpenTasksWithStatus;
   final VoidCallback onOpenProfile;
 
+  /// The notification bell of the header.
+  final Widget? bell;
+
   const TechHomeContent({
     super.key,
+    this.bell,
     required this.name,
     required this.today,
     required this.coverageAreas,
@@ -367,9 +384,7 @@ class TechHomeContent extends StatelessWidget {
             title: 'Hi, ${name.trim().split(' ').first}',
             subtitle: subtitle,
             background: const TicketStubPattern(),
-            trailing: const HeaderIconBadge(
-              asset: 'assets/images/technician_icon.png',
-            ),
+            trailing: HeaderBellSlot(bell: bell),
             overlapChild: _CountersCard(
               counters: [
                 _Counter('Assigned', _count('ASSIGNED'), AppColors.assignedFg),

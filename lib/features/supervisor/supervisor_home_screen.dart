@@ -9,8 +9,9 @@ import '../../utils/pending_technicians.dart';
 import '../../utils/ticket_home_filter.dart';
 import '../../utils/ticket_period.dart';
 import 'pending_technicians_screen.dart';
-import '../../widgets/header_icon_badge.dart';
 import '../../widgets/home_header.dart';
+import '../../utils/notifications.dart';
+import '../../widgets/notification_bell.dart';
 import '../../widgets/ticket_stub_pattern.dart';
 import 'home_category_area.dart';
 import 'incoming_tickets_screen.dart';
@@ -213,6 +214,22 @@ class _SupervisorHomeScreenState extends State<SupervisorHomeScreen> {
 
                   return Scaffold(
                     body: SupervisorHomeContent(
+                      bell: NotificationBell(
+                        role: NotificationRole.supervisor,
+                        uid: firebaseUser.uid,
+                        tickets: [
+                          for (final doc
+                              in ticketSnapshot.data?.docs ??
+                                  const <QueryDocumentSnapshot>[])
+                            (
+                              id: doc.id,
+                              data: doc.data() as Map<String, dynamic>,
+                            ),
+                        ],
+                        settled:
+                            (ticketSnapshot.data?.docs.isNotEmpty ?? false) ||
+                            ticketSnapshot.data?.metadata.isFromCache == false,
+                      ),
                       pendingTechnicians: pendingCount,
                       onOpenPendingTechnicians: _openPendingTechnicians,
                       supervisorName: supervisorName,
@@ -275,8 +292,12 @@ class SupervisorHomeContent extends StatelessWidget {
   final int pendingTechnicians;
   final VoidCallback onOpenPendingTechnicians;
 
+  /// The notification bell of the header.
+  final Widget? bell;
+
   const SupervisorHomeContent({
     super.key,
+    this.bell,
     required this.pendingTechnicians,
     required this.onOpenPendingTechnicians,
     required this.supervisorName,
@@ -317,9 +338,7 @@ class SupervisorHomeContent extends StatelessWidget {
             subtitle: '$supervisorName | Supervisor',
             bottomOverlap: AppSpacing.s8 * 2,
             background: const TicketStubPattern(),
-            trailing: const HeaderIconBadge(
-              asset: 'assets/images/supervisor_icon.png',
-            ),
+            trailing: HeaderBellSlot(bell: bell),
             overlapChild: _AttentionCard(
               newCount: newTickets,
               resolvedCount: resolvedTickets,
@@ -605,6 +624,11 @@ class _AttentionRow extends StatelessWidget {
                     width: 52,
                     height: 52,
                     alignment: Alignment.center,
+                    // Three or more digits are scaled down to keep clear of
+                    // the edges.
+                    padding: count >= 100
+                        ? const EdgeInsets.symmetric(horizontal: AppSpacing.s2)
+                        : null,
                     decoration: BoxDecoration(
                       color: bg,
                       borderRadius: AppRadius.brMd,

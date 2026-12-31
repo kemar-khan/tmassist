@@ -353,6 +353,27 @@ void main() {
 
     double top(WidgetTester tester, Finder f) => tester.getTopLeft(f.first).dy;
 
+    testWidgets('a number of 3 or more digits keeps clear of its box', (
+      tester,
+    ) async {
+      await pumpContent(
+        tester,
+        content(newTickets: 163, resolvedTickets: 1630),
+      );
+      for (final number in ['163', '1630']) {
+        final box = find
+            .ancestor(of: find.text(number), matching: find.byType(Container))
+            .first;
+        final outer = tester.getRect(box);
+        // getTopRight follows the scaling of the FittedBox.
+        final left = tester.getTopLeft(find.text(number)).dx;
+        final right = tester.getTopRight(find.text(number)).dx;
+        expect(outer.size, const Size(52, 52), reason: number);
+        expect(left - outer.left, greaterThanOrEqualTo(8 - 0.01));
+        expect(outer.right - right, greaterThanOrEqualTo(8 - 0.01));
+      }
+    });
+
     testWidgets(
       'the order: header, action rows, filter, Overview, categories, areas',
       (tester) async {

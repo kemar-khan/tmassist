@@ -7,8 +7,9 @@ import '../../core/theme/app_tokens.dart';
 import '../../models/ticket.dart';
 import '../../utils/enums.dart';
 import '../../utils/greeting.dart';
-import '../../widgets/header_icon_badge.dart';
 import '../../widgets/home_header.dart';
+import '../../utils/notifications.dart';
+import '../../widgets/notification_bell.dart';
 import '../../widgets/progress_stepper.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/status_style.dart';
@@ -199,7 +200,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               if (created is Timestamp) lastTicketDate = created.toDate();
             }
 
+            final uid = FirebaseAuth.instance.currentUser?.uid;
+
             return CustomerHomeContent(
+              bell: uid == null
+                  ? null
+                  : NotificationBell(
+                      role: NotificationRole.customer,
+                      uid: uid,
+                      tickets: [
+                        for (final doc in docs)
+                          (
+                            id: doc.id,
+                            data: doc.data() as Map<String, dynamic>,
+                          ),
+                      ],
+                      settled:
+                          docs.isNotEmpty ||
+                          snapshot.data?.metadata.isFromCache == false,
+                    ),
               title: title,
               assignedCount: assignedCount,
               inProgressCount: inProgressCount,
@@ -218,12 +237,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
 /// The blue header with the stub pattern and the customer icon. The counters
 /// card, when given, overlaps its bottom edge.
-Widget _buildHeader(String title, {Widget? counters}) {
+Widget _buildHeader(String title, {Widget? counters, Widget? bell}) {
   return HomeHeader(
     title: title,
     subtitle: 'Customer Portal',
     background: const TicketStubPattern(),
-    trailing: const HeaderIconBadge(asset: 'assets/images/customer_icon.png'),
+    trailing: HeaderBellSlot(bell: bell),
     overlapChild: counters,
   );
 }
@@ -326,8 +345,12 @@ class CustomerHomeContent extends StatelessWidget {
   final Ticket? lastTicket;
   final DateTime? lastTicketDate;
 
+  /// The notification bell of the header.
+  final Widget? bell;
+
   const CustomerHomeContent({
     super.key,
+    this.bell,
     required this.title,
     required this.assignedCount,
     required this.inProgressCount,
@@ -352,6 +375,7 @@ class CustomerHomeContent extends StatelessWidget {
         children: [
           _buildHeader(
             title,
+            bell: bell,
             counters: _CountersCard(
               counters: [
                 _Counter('Assigned', assignedCount, AppColors.assignedFg),
