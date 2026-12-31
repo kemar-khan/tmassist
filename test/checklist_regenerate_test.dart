@@ -33,7 +33,7 @@ void main() {
           return items;
         },
         usedFallback: () => fallback,
-        save: (_) async {
+        save: (_, _) async {
           saves++;
           if (saveError != null) throw saveError;
         },
@@ -104,17 +104,18 @@ void main() {
         expect(saves, 1);
       });
 
-      test('empty, error and timeout write nothing', () async {
+      test('an empty result writes nothing', () async {
         expect(await run(hasExisting: false, items: const []), checklistFailed);
-        expect(
-          await run(hasExisting: false, generateError: Exception('x')),
-          checklistFailed,
-        );
-        expect(
-          await run(hasExisting: false, generateError: TimeoutException('x')),
-          checklistFailed,
-        );
         expect(saves, 0);
+      });
+
+      test('an error or timeout saves the two system steps', () async {
+        for (final error in [Exception('x'), TimeoutException('x')]) {
+          saves = 0;
+          final m = await run(hasExisting: false, generateError: error);
+          expect(m.text, 'The AI service is busy. Please try again.');
+          expect(saves, 1);
+        }
       });
     });
 
@@ -127,7 +128,7 @@ void main() {
           return _items;
         },
         usedFallback: () => fallback,
-        save: (_) async => saves++,
+        save: (_, _) async => saves++,
       );
       expect(m, checklistGenerated);
       expect(saves, 1);

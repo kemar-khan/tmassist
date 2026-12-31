@@ -9,6 +9,7 @@ import '../../utils/classification_parse.dart';
 import '../../utils/similar_cases.dart';
 import '../../utils/checklist_kb.dart';
 import '../../utils/checklist_parse.dart';
+import '../../utils/failed_checklist.dart';
 import '../config/timeouts.dart';
 import '../config/ai_config.dart';
 import '../config/rag_config.dart';
@@ -43,9 +44,13 @@ class ChecklistService {
     );
   }
 
-  /// True when the latest [generateChecklist] call could not use the AI and
-  /// built the checklist from the knowledge base instead.
+  /// True when the latest [generateChecklist] call could not use the AI, so
+  /// its items are not an AI checklist.
   bool lastUsedFallback = false;
+
+  /// Why the RAG checklist of the latest call failed (see [failureSource]), or
+  /// null.
+  String? lastFailure;
 
   /// The whole knowledge-base entry text, for tests.
   @visibleForTesting
@@ -639,15 +644,16 @@ Source: Technical checks (physical connections, ONU and gateway LED status) from
   }) async {
     // Reset first, so an earlier fallback never carries into this call.
     lastUsedFallback = false;
+    lastFailure = null;
     lastAiClassification = null;
     lastDecision = null;
     lastRag = null;
 
     // RAG: the checklist comes from the TM pages. The keyword detector still
-    // runs (local, no AI) for the safety notes; the AI classification and the
-    // past-cases lookup are not used.
+    // runs (local, no AI) for the saved fault type; the AI classification and
+    // the past-cases lookup are not used.
     if (useRag) {
-      final detected = _detectSubcategory(category, title, description);
+      _detectSubcategory(category, title, description);
       final detection = lastDetection!;
       lastDecision = ClassificationDecision(
         subcategory: detection.subcategory,
@@ -665,7 +671,8 @@ Source: Technical checks (physical connections, ONU and gateway LED status) from
         _dbg('[RAG] ERROR in generateChecklist: $e');
         _dbg('[RAG] STACK $st');
         lastUsedFallback = true;
-        return fallbackChecklistFromKb(_getKnowledgeBase(detected));
+        lastFailure = failureSource(e);
+        return failedChecklistItems();
       }
     }
 

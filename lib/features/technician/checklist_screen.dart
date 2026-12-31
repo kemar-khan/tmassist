@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../core/services/checklist_service.dart';
 import '../../core/services/rag_checklist_service.dart';
@@ -15,7 +16,7 @@ import '../../core/config/timeouts.dart';
 import '../../utils/slow_hint.dart';
 import '../../widgets/slow_hint_text.dart';
 import '../../utils/subcategory_labels.dart';
-import '../../utils/checklist_kb.dart';
+import '../../utils/failed_checklist.dart';
 import 'source_sheet.dart';
 
 /// A snack bar to show when a generate run ends.
@@ -43,61 +44,71 @@ const ChecklistMessage checklistFailed = (
 );
 
 /// One generate run, without any Firebase or Gemini of its own: [generate]
-/// asks for the items, [usedFallback] says whether they came from the no-AI
-/// fallback, and [save] writes them. Returns the message to show.
+/// asks for the items, [usedFallback] says whether they are not from the AI,
+/// [failure] why the AI checklist failed (see [failureSource]) and [save]
+/// writes them. Returns the message to show.
 ///
 /// When a checklist already exists ([hasExisting]), [save] is called only for
 /// a real AI result: a fallback, an empty result, an error or a timeout keeps
-/// the current checklist. A first-time run saves the fallback too.
+/// the current checklist. A first-time run that fails saves the two system
+/// steps (see [failedChecklistItems]). [retrying] is "Try Again" on those
+/// steps.
 Future<ChecklistMessage> runChecklistGeneration({
   required bool hasExisting,
+  bool retrying = false,
   required Future<List<Map<String, Object>>> Function() generate,
   required bool Function() usedFallback,
-  required Future<void> Function(List<Map<String, Object>> items) save,
+  String? Function()? failure,
+  required Future<void> Function(
+    List<Map<String, Object>> items,
+    String? failure,
+  )
+  save,
 }) async {
-  final List<Map<String, Object>> items;
+  ChecklistMessage failed(String source) =>
+      (text: failedChecklistText(source), kind: SnackKind.error);
+
+  List<Map<String, Object>> items;
+  String? reason;
+  var fallback = false;
   try {
     items = await generate();
-  } on TimeoutException {
-    return hasExisting ? checklistKeptTooSlow : checklistFailed;
-  } catch (_) {
-    return hasExisting ? checklistKeptAiUnavailable : checklistFailed;
+    reason = failure?.call();
+    fallback = usedFallback();
+  } catch (e) {
+    reason = failureSource(e);
+    if (hasExisting) {
+      if (retrying) return failed(reason);
+      return e is TimeoutException
+          ? checklistKeptTooSlow
+          : checklistKeptAiUnavailable;
+    }
+    items = failedChecklistItems();
   }
 
-  final fallback = usedFallback();
   if (hasExisting && (fallback || items.isEmpty)) {
-    return checklistKeptAiUnavailable;
+    return retrying && reason != null
+        ? failed(reason)
+        : checklistKeptAiUnavailable;
   }
   // Nothing usable came back: write nothing.
   if (items.isEmpty) return checklistFailed;
 
   try {
-    await save(items);
+    await save(items, reason);
   } catch (_) {
     return checklistFailed;
   }
+  if (reason != null) return failed(reason);
   return fallback ? checklistFromKnowledgeBase : checklistGenerated;
 }
 
-/// The safety notes to show with a checklist.
-///
-/// A RAG result that says the TM documents do not cover the problem
-/// (`ragCovered` is exactly `false`) gets only the general notes of the default
-/// knowledge-base entry, not the notes of a fault type picked by keywords. A
-/// missing or other `ragCovered`, a covered result and every other checklist
-/// keep the notes of the saved fault type.
-List<String> safetyNotesForChecklist({
-  required String detectedSubcategory,
-  required bool isRag,
-  required Object? ragCovered,
-}) {
-  if (isRag && ragCovered == false) {
-    return ChecklistService.safetyNotesFor('general');
-  }
-  return detectedSubcategory.isEmpty
-      ? const []
-      : ChecklistService.safetyNotesFor(detectedSubcategory);
-}
+/// The safety notes of every checklist, whatever the fault.
+const checklistSafetyNotes = [
+  'Follow TM field safety guidelines at all times',
+  'Never look into a fibre end-face or active light source',
+  'Do not access street cabinets without proper authorisation',
+];
 
 /// Asks before an existing checklist is replaced. False for "Cancel" and for a
 /// tap outside the dialog.
@@ -186,8 +197,13 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     );
     final hasExisting = checklistItems.isNotEmpty;
 
-    // Replacing a checklist (and its ticks) needs a confirmation first.
-    if (hasExisting && !await confirmRegenerate(context)) return;
+    // Replacing a checklist (and its ticks) needs a confirmation first; "Try
+    // Again" on the two system steps does not.
+    if (hasExisting &&
+        !isFailedChecklist(ticketData['checklistSource']) &&
+        !await confirmRegenerate(context)) {
+      return;
+    }
 
     await _generate(ticketData, hasExisting: hasExisting);
   }
@@ -208,6 +224,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     try {
       final message = await runChecklistGeneration(
         hasExisting: hasExisting,
+        retrying: isFailedChecklist(ticketData['checklistSource']),
         generate: () => service
             .generateChecklist(
               ticketId: widget.ticketId,
@@ -217,7 +234,8 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
             )
             .timeout(Timeouts.checklistGeneration),
         usedFallback: () => service.lastUsedFallback,
-        save: (items) => _saveChecklist(items, service),
+        failure: () => service.lastFailure,
+        save: (items, failure) => _saveChecklist(items, service, failure),
       );
 
       if (mounted) {
@@ -238,8 +256,31 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
   Future<void> _saveChecklist(
     List<Map<String, Object>> items,
     ChecklistService service,
+    String? failure,
   ) async {
     final donelist = List.filled(items.length, false);
+
+    // Without internet a read fails and a write only completes when the
+    // server answers, so the two system steps are written without either: the
+    // screen shows them from the local copy at once. Only a ticket with no
+    // checklist gets here, so there is no report draft to clear.
+    if (failure != null) {
+      unawaited(
+        FirebaseFirestore.instance
+            .collection('tickets')
+            .doc(widget.ticketId)
+            .update({
+              'checklistItems': items,
+              'checklistDone': donelist,
+              'checklistSource': failure,
+              'updatedAt': FieldValue.serverTimestamp(),
+            })
+            .catchError((Object e) {
+              if (kDebugMode) debugPrint('[checklist] save failed: $e');
+            }),
+      );
+      return;
+    }
 
     // The ticket and the report draft change in ONE batch: the draft's
     // generated part (built from the old checklist) is cleared in the same
@@ -445,20 +486,9 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           ragCovered: data['ragCovered'] != false,
           classificationSource: (data['classificationSource'] ?? '').toString(),
           aiReason: (data['aiReason'] ?? '').toString(),
-          otherSteps: otherStepsForChecklist(
-            kbSteps: (data['detectedSubcategory'] ?? '').toString().isEmpty
-                ? const []
-                : ChecklistService.fieldProceduresFor(
-                    data['detectedSubcategory'].toString(),
-                  ),
-            fromKnowledgeBase: data['checklistSource'] == 'knowledge_base',
-            items: checklistItems,
-          ),
-          safetyNotes: safetyNotesForChecklist(
-            detectedSubcategory: (data['detectedSubcategory'] ?? '').toString(),
-            isRag: data['checklistSource'] == 'rag',
-            ragCovered: data['ragCovered'],
-          ),
+          failure: isFailedChecklist(data['checklistSource'])
+              ? data['checklistSource'].toString()
+              : '',
           onToggle: (index, value) => _handleToggle(index),
           onGenerate: () => _handleGenerate(data),
           onReady: _openReport,
@@ -514,13 +544,9 @@ class ChecklistView extends StatelessWidget {
   /// The title of a TM page, for the source sheet (same as above).
   final Future<String?> Function(String source) loadPageTitle;
 
-  /// The safety notes of the detected knowledge-base entry (none for older
-  /// tickets), shown exactly as written there.
-  final List<String> safetyNotes;
-
-  /// Knowledge-base steps that are not in this checklist, for reference only
-  /// (see [otherStepsForChecklist]). Empty hides the section.
-  final List<KbStepRef> otherSteps;
+  /// [checklistOffline] or [checklistUnavailable] when the items are the two
+  /// system steps saved because generation failed; empty otherwise.
+  final String failure;
   final void Function(int index, bool value) onToggle;
   final VoidCallback onGenerate;
 
@@ -549,8 +575,7 @@ class ChecklistView extends StatelessWidget {
     this.ragCovered = true,
     this.loadPageText = RagChecklistService.pageTextForSource,
     this.loadPageTitle = RagChecklistService.pageTitleForSource,
-    this.safetyNotes = const [],
-    this.otherSteps = const [],
+    this.failure = '',
     required this.onToggle,
     required this.onGenerate,
     required this.onReady,
@@ -590,6 +615,10 @@ class ChecklistView extends StatelessWidget {
       source: classificationSource,
       reason: aiReason,
     );
+    final failed = failure.isNotEmpty;
+    // With the two system steps, "Try Again" replaces "Regenerate", so the bar
+    // only holds the report button.
+    final showBar = total > 0 && (!failed || allDone);
 
     return Scaffold(
       appBar: AppBar(
@@ -611,7 +640,7 @@ class ChecklistView extends StatelessWidget {
             AppSpacing.s3,
             // With a checklist, the bottom bar sits below the list and covers
             // the safe area; without one, the list has to clear it itself.
-            total == 0
+            !showBar
                 ? MediaQuery.paddingOf(context).bottom + AppSpacing.s4
                 : AppSpacing.s3,
           ),
@@ -632,7 +661,15 @@ class ChecklistView extends StatelessWidget {
                 onGenerate: onGenerate,
               )
             else ...[
-              if (isRag || basedOn != null) ...[
+              if (failed) ...[
+                _FailedCard(
+                  source: failure,
+                  isGenerating: isGenerating,
+                  showSlowHint: showSlowHint,
+                  onRetry: onGenerate,
+                ),
+                const SizedBox(height: AppSpacing.s4),
+              ] else if (isRag || basedOn != null) ...[
                 _BasedOnCard(
                   info: isRag
                       ? (
@@ -648,14 +685,12 @@ class ChecklistView extends StatelessWidget {
                   why: isRag ? null : why,
                 ),
                 const SizedBox(height: AppSpacing.s4),
-                if (safetyNotes.isNotEmpty) ...[
-                  _SafetyNotesBox(notes: safetyNotes, generalPractice: isRag),
-                  const SizedBox(height: AppSpacing.s4),
-                ],
-                if (fromKnowledgeBase) ...[
-                  const _AiUnavailableBanner(),
-                  const SizedBox(height: AppSpacing.s4),
-                ],
+              ],
+              const _SafetyNotesBox(),
+              const SizedBox(height: AppSpacing.s4),
+              if (fromKnowledgeBase && basedOn != null) ...[
+                const _AiUnavailableBanner(),
+                const SizedBox(height: AppSpacing.s4),
               ],
               for (var i = 0; i < total; i++) ...[
                 if (i > 0) const SizedBox(height: AppSpacing.s3),
@@ -677,15 +712,11 @@ class ChecklistView extends StatelessWidget {
                       onToggle(i, !(i < done.length ? done[i] : false)),
                 ),
               ],
-              if (otherSteps.isNotEmpty && !isRag) ...[
-                const SizedBox(height: AppSpacing.s4),
-                _OtherStepsSection(steps: otherSteps),
-              ],
             ],
           ],
         ),
       ),
-      bottomNavigationBar: total == 0
+      bottomNavigationBar: !showBar
           ? null
           : _BottomBar(
               allDone: allDone,
@@ -693,7 +724,7 @@ class ChecklistView extends StatelessWidget {
               isGenerating: isGenerating,
               showSlowHint: showSlowHint,
               onReady: onReady,
-              onRegenerate: onGenerate,
+              onRegenerate: failed ? null : onGenerate,
             ),
     );
   }
@@ -707,7 +738,9 @@ class _BottomBar extends StatelessWidget {
   final bool isGenerating;
   final bool showSlowHint;
   final VoidCallback onReady;
-  final VoidCallback onRegenerate;
+
+  /// Null hides "Regenerate Checklist".
+  final VoidCallback? onRegenerate;
 
   const _BottomBar({
     required this.allDone,
@@ -760,29 +793,34 @@ class _BottomBar extends StatelessWidget {
                           ],
                         ),
                 ),
-                const SizedBox(height: AppSpacing.s2),
+                if (onRegenerate != null) const SizedBox(height: AppSpacing.s2),
               ],
-              OutlinedButton.icon(
-                onPressed: isGenerating ? null : onRegenerate,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary, width: 1.5),
-                  textStyle: AppText.bodyStrong,
+              if (onRegenerate != null) ...[
+                OutlinedButton.icon(
+                  onPressed: isGenerating ? null : onRegenerate,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: AppColors.surfaceCard,
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
+                    textStyle: AppText.bodyStrong,
+                  ),
+                  icon: isGenerating
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                  label: Text(
+                    isGenerating ? 'Generating...' : 'Regenerate Checklist',
+                  ),
                 ),
-                icon: isGenerating
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded),
-                label: Text(
-                  isGenerating ? 'Generating...' : 'Regenerate Checklist',
-                ),
-              ),
-              if (isGenerating && showSlowHint) const SlowHintText(),
+                if (isGenerating && showSlowHint) const SlowHintText(),
+              ],
             ],
           ),
         ),
@@ -1258,109 +1296,6 @@ class _BadgePill extends StatelessWidget {
   }
 }
 
-/// "Other TM Procedure Steps (n)": the knowledge-base steps that are not in
-/// the checklist. Collapsed by default, display only: no checkbox, nothing
-/// saved, not counted in the progress.
-class _OtherStepsSection extends StatefulWidget {
-  final List<KbStepRef> steps;
-
-  const _OtherStepsSection({required this.steps});
-
-  @override
-  State<_OtherStepsSection> createState() => _OtherStepsSectionState();
-}
-
-class _OtherStepsSectionState extends State<_OtherStepsSection> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = 'Other TM Procedure Steps (${widget.steps.length})';
-    return Container(
-      key: const ValueKey('other-steps-section'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s4,
-        vertical: AppSpacing.s1,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: AppRadius.brLg,
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _open,
-            label: title,
-            excludeSemantics: true,
-            onTap: () => setState(() => _open = !_open),
-            child: InkWell(
-              onTap: () => setState(() => _open = !_open),
-              borderRadius: AppRadius.brMd,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.s2,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: AppText.bodyStrong.copyWith(
-                                color: AppColors.ink,
-                              ),
-                            ),
-                            Text(
-                              'Not included in this checklist. '
-                              'Shown for reference.',
-                              style: AppText.caption.copyWith(
-                                color: AppColors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s2),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 150),
-                      child: const Icon(
-                        Icons.expand_more,
-                        size: 20,
-                        color: AppColors.inkMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (_open) ...[
-            for (final step in widget.steps) ...[
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s3),
-                child: Text(
-                  step.text,
-                  style: AppText.body.copyWith(color: AppColors.inkMuted),
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// The "Why this issue type?" header (lightbulb, text, chevron) and its body.
 class _WhyThisMatch extends StatelessWidget {
   final bool open;
@@ -1542,14 +1477,9 @@ class _AiUnavailableBanner extends StatelessWidget {
   }
 }
 
-/// The safety notes of the knowledge-base entry, straight from its text.
+/// The fixed safety notes ([checklistSafetyNotes]), as general practice.
 class _SafetyNotesBox extends StatelessWidget {
-  final List<String> notes;
-
-  /// Adds "General practice" under the title (RAG checklists).
-  final bool generalPractice;
-
-  const _SafetyNotesBox({required this.notes, this.generalPractice = false});
+  const _SafetyNotesBox();
 
   @override
   Widget build(BuildContext context) {
@@ -1583,15 +1513,14 @@ class _SafetyNotesBox extends StatelessWidget {
               ),
             ],
           ),
-          if (generalPractice)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s1),
-              child: Text(
-                'General practice',
-                style: AppText.caption.copyWith(color: AppColors.inkMuted),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.s1),
+            child: Text(
+              'General practice',
+              style: AppText.caption.copyWith(color: AppColors.inkMuted),
             ),
-          for (final note in notes) ...[
+          ),
+          for (final note in checklistSafetyNotes) ...[
             const SizedBox(height: AppSpacing.s2),
             // The bullet sits in its own column, so wrapped lines line up.
             Row(
@@ -1614,6 +1543,64 @@ class _SafetyNotesBox extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Says that generation failed and why, with "Try Again".
+class _FailedCard extends StatelessWidget {
+  final String source;
+  final bool isGenerating;
+  final bool showSlowHint;
+  final VoidCallback onRetry;
+
+  const _FailedCard({
+    required this.source,
+    required this.isGenerating,
+    required this.showSlowHint,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('checklist-failed-card'),
+      padding: const EdgeInsets.all(AppSpacing.s4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: AppRadius.brLg,
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            failedChecklistTitle,
+            style: AppText.heading.copyWith(color: AppColors.ink),
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          Text(
+            failedChecklistText(source),
+            style: AppText.body.copyWith(color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: AppSpacing.s3),
+          ElevatedButton.icon(
+            onPressed: isGenerating ? null : onRetry,
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            icon: isGenerating
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 20),
+            label: Text(isGenerating ? 'Generating...' : 'Try Again'),
+          ),
+          if (isGenerating && showSlowHint) const SlowHintText(),
         ],
       ),
     );

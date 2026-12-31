@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tmassist/core/services/checklist_service.dart';
 import 'package:tmassist/core/theme/app_tokens.dart';
 import 'package:tmassist/features/technician/checklist_screen.dart';
-import 'package:tmassist/utils/checklist_kb.dart';
 import 'package:tmassist/utils/subcategory_labels.dart';
 
 const _fallbackTitle = 'AI checklist unavailable';
@@ -33,7 +31,6 @@ void main() {
     List<bool> done = const [false, false, false],
     int count = 3,
     List<int?>? kbSteps,
-    List<KbStepRef> otherSteps = const [],
     List<Map<String, dynamic>>? items,
     bool isRag = false,
     String ragProblem = '',
@@ -43,7 +40,6 @@ void main() {
     void Function(int index, bool value)? onToggle,
     bool isGenerating = false,
     bool showSlowHint = false,
-    List<String> safetyNotes = const ['Inform the customer first'],
     VoidCallback? onGenerate,
     VoidCallback? onReady,
   }) async {
@@ -65,8 +61,6 @@ void main() {
           fromKnowledgeBase: fromKnowledgeBase,
           classificationSource: classificationSource,
           aiReason: aiReason,
-          safetyNotes: safetyNotes,
-          otherSteps: otherSteps,
           isRag: isRag,
           ragProblem: ragProblem,
           ragCovered: ragCovered,
@@ -184,7 +178,7 @@ void main() {
       );
     });
 
-    testWidgets('no saved detection: no card, note or safety notes', (
+    testWidgets('no saved detection: no card or banner, fixed safety notes', (
       tester,
     ) async {
       await pump(
@@ -196,7 +190,7 @@ void main() {
 
       expect(find.text('Based on'), findsNothing);
       expect(find.text(_fallbackTitle), findsNothing);
-      expect(find.text('Safety Notes'), findsNothing);
+      expect(find.text('Safety Notes'), findsOneWidget);
     });
   });
 
@@ -285,123 +279,6 @@ void main() {
       expect(find.textContaining('TM step'), findsNothing);
     });
   });
-  group('other TM procedure steps', () {
-    const other = <KbStepRef>[
-      (number: 2, text: 'Check the second thing: with extra detail after it'),
-      (number: 4, text: 'Replace the fourth part - then test again'),
-    ];
-    const title = 'Other TM Procedure Steps (2)';
-    const subtitle = 'Not included in this checklist. Shown for reference.';
-
-    testWidgets('hidden when otherSteps is empty', (tester) async {
-      await pump(tester, kbSteps: const [1, 3, 5]);
-      expect(find.textContaining('Other TM Procedure Steps'), findsNothing);
-      expect(find.byKey(const ValueKey('other-steps-section')), findsNothing);
-    });
-
-    testWidgets('collapsed by default, with the count and subtitle', (
-      tester,
-    ) async {
-      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
-      expect(find.text(title), findsOneWidget);
-      expect(find.text(subtitle), findsOneWidget);
-      expect(find.text('Check the second thing'), findsNothing);
-      expect(find.text('Replace the fourth part'), findsNothing);
-    });
-
-    testWidgets('expands and collapses; full text, no numbers', (tester) async {
-      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
-      await tester.ensureVisible(find.text(title));
-      await tester.tap(find.text(title));
-      await tester.pumpAndSettle();
-
-      // The full knowledge-base text, with no step number in front.
-      expect(
-        find.text('Check the second thing: with extra detail after it'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Replace the fourth part - then test again'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('2.'), findsNothing);
-      expect(find.textContaining('4.'), findsNothing);
-
-      // Grey body text.
-      final style = tester
-          .widget<Text>(
-            find.text('Check the second thing: with extra detail after it'),
-          )
-          .style!;
-      expect(style.color, AppColors.inkMuted);
-
-      final section = find.byKey(const ValueKey('other-steps-section'));
-      // No checkbox; one divider above each step.
-      expect(
-        find.descendant(of: section, matching: find.byType(Checkbox)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: section, matching: find.byType(Divider)),
-        findsNWidgets(2),
-      );
-
-      // Knowledge-base order.
-      expect(
-        tester
-            .getTopLeft(
-              find.text('Check the second thing: with extra detail after it'),
-            )
-            .dy,
-        lessThan(
-          tester
-              .getTopLeft(
-                find.text('Replace the fourth part - then test again'),
-              )
-              .dy,
-        ),
-      );
-
-      await tester.tap(find.text(title));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Check the second thing: with extra detail after it'),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: section, matching: find.byType(Divider)),
-        findsNothing,
-      );
-    });
-    testWidgets('sits after the last checklist item', (tester) async {
-      await pump(tester, kbSteps: const [1, 3, 5], otherSteps: other);
-      final lastItem = tester.getTopLeft(find.text('Step 3')).dy;
-      final section = tester.getTopLeft(find.text(title)).dy;
-      expect(section, greaterThan(lastItem));
-    });
-
-    testWidgets('progress and the ready button count only the items', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        kbSteps: const [1, 3, 5],
-        otherSteps: other,
-        done: const [true, false, false],
-      );
-      expect(find.text('1 of 3 (33%)'), findsOneWidget);
-      expect(find.text('Ticket Ready for Report'), findsNothing);
-
-      await pump(
-        tester,
-        kbSteps: const [1, 3, 5],
-        otherSteps: other,
-        done: const [true, true, true],
-      );
-      expect(find.text('3 of 3 (100%)'), findsOneWidget);
-      expect(find.text('Ticket Ready for Report'), findsOneWidget);
-    });
-  });
   group('fallback banner', () {
     testWidgets('shown above the first item, below the safety notes', (
       tester,
@@ -435,16 +312,11 @@ void main() {
       expect(title.style!.fontWeight, FontWeight.w600);
     });
 
-    testWidgets('shown without safety notes too', (tester) async {
-      await pump(tester, fromKnowledgeBase: true, safetyNotes: const []);
-      expect(find.text(_fallbackTitle), findsOneWidget);
-    });
-
     testWidgets('not shown for an AI checklist', (tester) async {
       await pump(tester);
       expect(find.text(_fallbackTitle), findsNothing);
       expect(find.text(_fallbackBody), findsNothing);
-      expect(find.text('Inform the customer first'), findsOneWidget);
+      expect(find.text(checklistSafetyNotes.first), findsOneWidget);
     });
   });
   group('safety notes card', () {
@@ -471,17 +343,24 @@ void main() {
         findsOneWidget,
       );
 
-      final note = tester.widget<Text>(find.text('Inform the customer first'));
+      final note = tester.widget<Text>(find.text(checklistSafetyNotes.first));
       expect(note.style!.color, AppColors.ink);
-      expect(find.text('\u2022'), findsOneWidget);
+      expect(find.text('\u2022'), findsNWidgets(3));
       expect(find.text('Safety Notes'), findsOneWidget);
     });
 
-    testWidgets('no card when there are no notes', (tester) async {
-      await pump(tester, safetyNotes: const []);
-
-      expect(find.byKey(key), findsNothing);
-      expect(find.text('Safety Notes'), findsNothing);
+    testWidgets('the three fixed notes, whatever the fault', (tester) async {
+      expect(checklistSafetyNotes, const [
+        'Follow TM field safety guidelines at all times',
+        'Never look into a fibre end-face or active light source',
+        'Do not access street cabinets without proper authorisation',
+      ]);
+      for (final subcategory in ['vlan_config', 'fiber_loss', '']) {
+        await pump(tester, subcategory: subcategory);
+        for (final note in checklistSafetyNotes) {
+          expect(find.text(note), findsOneWidget, reason: subcategory);
+        }
+      }
     });
   });
 
@@ -722,58 +601,35 @@ void main() {
       expect(find.text('Generated by AI from TM documents'), findsNothing);
     });
 
-    testWidgets('other steps stay hidden', (tester) async {
+    testWidgets('"General practice" under Safety Notes on every checklist', (
+      tester,
+    ) async {
+      Future<void> check() async {
+        expect(find.text('Safety Notes'), findsOneWidget);
+        expect(find.text('General practice'), findsOneWidget);
+        expect(find.text('Reviewed by TM collaborator'), findsNothing);
+      }
+
       await pump(
         tester,
         items: ragItems(),
         done: const [false, false],
         isRag: true,
         ragProblem: 'No signal',
-        otherSteps: const [(number: 3, text: 'Some other step')],
       );
-      expect(find.textContaining('Other TM Procedure Steps'), findsNothing);
+      await check();
+      // An old backup checklist.
+      await pump(
+        tester,
+        items: oldItems(),
+        done: const [false],
+        fromKnowledgeBase: true,
+      );
+      await check();
+      // An old AI checklist.
+      await pump(tester, items: oldItems(), done: const [false]);
+      await check();
     });
-
-    testWidgets(
-      '"General practice" under Safety Notes on a RAG checklist only',
-      (tester) async {
-        const note = 'Never look into a fibre end-face';
-
-        await pump(
-          tester,
-          items: ragItems(),
-          done: const [false, false],
-          isRag: true,
-          ragProblem: 'No signal',
-          safetyNotes: const [note],
-        );
-        expect(find.text('Safety Notes'), findsOneWidget);
-        expect(find.text(note), findsOneWidget);
-        expect(find.text('General practice'), findsOneWidget);
-        expect(find.text('Reviewed by TM collaborator'), findsNothing);
-
-        // A fallback checklist (the knowledge base) looks as it always did.
-        await pump(
-          tester,
-          items: oldItems(),
-          done: const [false],
-          fromKnowledgeBase: true,
-          safetyNotes: const [note],
-        );
-        expect(find.text('Safety Notes'), findsOneWidget);
-        expect(find.text(note), findsOneWidget);
-        expect(find.text('General practice'), findsNothing);
-
-        // So does an AI checklist of the earlier pipeline.
-        await pump(
-          tester,
-          items: oldItems(),
-          done: const [false],
-          safetyNotes: const [note],
-        );
-        expect(find.text('General practice'), findsNothing);
-      },
-    );
 
     group('source sheet', () {
       const page = 'TM Training Deck, p. 62';
@@ -911,88 +767,6 @@ void main() {
           findsNothing,
         );
       });
-    });
-  });
-
-  group('safetyNotesForChecklist', () {
-    final fiber = ChecklistService.safetyNotesFor('fiber_loss');
-    final general = ChecklistService.safetyNotesFor('general');
-
-    test('the two entries really have different notes', () {
-      expect(fiber, isNotEmpty);
-      expect(general, isNotEmpty);
-      expect(general, isNot(fiber));
-    });
-
-    test('a RAG result that is not covered gets the general notes', () {
-      expect(
-        safetyNotesForChecklist(
-          detectedSubcategory: 'fiber_loss',
-          isRag: true,
-          ragCovered: false,
-        ),
-        general,
-      );
-      // Also when no fault type was saved.
-      expect(
-        safetyNotesForChecklist(
-          detectedSubcategory: '',
-          isRag: true,
-          ragCovered: false,
-        ),
-        general,
-      );
-    });
-
-    test('a covered RAG result keeps the notes of its fault type', () {
-      expect(
-        safetyNotesForChecklist(
-          detectedSubcategory: 'fiber_loss',
-          isRag: true,
-          ragCovered: true,
-        ),
-        fiber,
-      );
-    });
-
-    test(
-      'only an exact false counts: missing, null or other values keep them',
-      () {
-        for (final covered in [null, 'false', 0, 'no']) {
-          expect(
-            safetyNotesForChecklist(
-              detectedSubcategory: 'fiber_loss',
-              isRag: true,
-              ragCovered: covered,
-            ),
-            fiber,
-            reason: 'ragCovered = $covered',
-          );
-        }
-      },
-    );
-
-    test('the backup and the earlier checklists keep their notes', () {
-      // Not RAG (a knowledge-base backup or an AI checklist), even with a
-      // leftover false.
-      for (final covered in [false, true, null]) {
-        expect(
-          safetyNotesForChecklist(
-            detectedSubcategory: 'fiber_loss',
-            isRag: false,
-            ragCovered: covered,
-          ),
-          fiber,
-        );
-      }
-      expect(
-        safetyNotesForChecklist(
-          detectedSubcategory: '',
-          isRag: false,
-          ragCovered: null,
-        ),
-        isEmpty,
-      );
     });
   });
 }
