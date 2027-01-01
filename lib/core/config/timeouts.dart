@@ -1,6 +1,6 @@
 /// How long the app waits for slow operations before giving up. Reads of
-/// Firestore data, login, register and supervisor writes deliberately have no
-/// limit here.
+/// Firestore data (except those listed), login, register and supervisor writes
+/// deliberately have no limit here.
 class Timeouts {
   Timeouts._();
 
@@ -24,6 +24,9 @@ class Timeouts {
   /// Reading the signed-in user's profile after the app starts. A bad network
   /// must not leave the start screen spinning for ever.
   static const profileLoad = Duration(seconds: 15);
+
+  /// Reading the report on the supervisor's Ticket Details screen.
+  static const reportLoad = Duration(seconds: 15);
 
   /// Waiting for Firebase to hand back the session saved on the phone at
   /// startup (no network is needed for this).

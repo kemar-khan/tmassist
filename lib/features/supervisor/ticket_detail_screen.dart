@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/report_service.dart';
 import '../../core/services/report_pdf_service.dart';
+import '../../core/config/timeouts.dart';
 import '../../core/theme/app_tokens.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -43,9 +44,6 @@ class _SupervisorTicketDetailScreenState
   // Created once: a stream made inside build() would re-subscribe (and flash
   // the spinner) on every setState.
   late Stream<DocumentSnapshot> _ticketStream;
-
-  // The last report that loaded, shown while a refresh is in flight.
-  Map<String, dynamic>? _lastReport;
 
   @override
   void initState() {
@@ -226,14 +224,9 @@ class _SupervisorTicketDetailScreenState
         final updatedAt = data['updatedAt'] as Timestamp?;
 
         // Report section: loaded once per rebuild, as before.
-        return FutureBuilder<Map<String, dynamic>?>(
-          future: _reportService.getReport(widget.ticketId),
-          builder: (context, reportSnapshot) {
-            final waiting =
-                reportSnapshot.connectionState == ConnectionState.waiting;
-            if (!waiting) _lastReport = reportSnapshot.data;
-            final report = waiting ? _lastReport : reportSnapshot.data;
-
+        return ReportLoader(
+          load: () => _reportService.getReport(widget.ticketId),
+          builder: (context, report, refreshing, error, retry) {
             return SupervisorTicketDetailView(
               ticketId: widget.ticketId,
               status: status,
@@ -255,7 +248,10 @@ class _SupervisorTicketDetailScreenState
               createdAt: createdAt?.toDate(),
               updatedAt: updatedAt?.toDate(),
               report: report,
-              reportLoading: waiting && _lastReport == null,
+              reportLoading: refreshing && report == null,
+              reportRefreshing: refreshing,
+              reportError: error,
+              onRetryReport: retry,
               commentController: _commentController,
               signatureController: _sigController,
               isSigning: _isSigning,
@@ -274,6 +270,52 @@ class _SupervisorTicketDetailScreenState
               },
             );
           },
+        );
+      },
+    );
+  }
+}
+
+/// Loads the report again on every rebuild and hands [builder] the last report
+/// that loaded, whether a load is still running, and the error of a failed
+/// one. A load that takes longer than [Timeouts.reportLoad] counts as failed,
+/// so a spinner never stays for ever. [builder]'s `retry` loads again.
+class ReportLoader extends StatefulWidget {
+  final Future<Map<String, dynamic>?> Function() load;
+  final Widget Function(
+    BuildContext context,
+    Map<String, dynamic>? report,
+    bool refreshing,
+    Object? error,
+    VoidCallback retry,
+  )
+  builder;
+
+  const ReportLoader({super.key, required this.load, required this.builder});
+
+  @override
+  State<ReportLoader> createState() => _ReportLoaderState();
+}
+
+class _ReportLoaderState extends State<ReportLoader> {
+  // Shown while a refresh is in flight, and kept when one fails.
+  Map<String, dynamic>? _lastReport;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: widget.load().timeout(Timeouts.reportLoad),
+      builder: (context, snapshot) {
+        final waiting = snapshot.connectionState == ConnectionState.waiting;
+        // While waiting, the snapshot still holds the previous result.
+        final error = waiting ? null : snapshot.error;
+        if (!waiting && error == null) _lastReport = snapshot.data;
+        return widget.builder(
+          context,
+          _lastReport,
+          waiting,
+          error,
+          () => setState(() {}),
         );
       },
     );
@@ -314,6 +356,13 @@ class SupervisorTicketDetailView extends StatelessWidget {
   final Map<String, dynamic>? report;
   final bool reportLoading;
 
+  /// A newer copy of the report is still being fetched.
+  final bool reportRefreshing;
+
+  /// Why the last fetch of the report failed, or null.
+  final Object? reportError;
+  final VoidCallback? onRetryReport;
+
   final TextEditingController commentController;
   final SignatureController signatureController;
   final bool isSigning;
@@ -345,6 +394,9 @@ class SupervisorTicketDetailView extends StatelessWidget {
     required this.updatedAt,
     required this.report,
     required this.reportLoading,
+    this.reportRefreshing = false,
+    this.reportError,
+    this.onRetryReport,
     required this.commentController,
     required this.signatureController,
     required this.isSigning,
@@ -361,6 +413,11 @@ class SupervisorTicketDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final report = this.report;
+    // CLOSED with no signature may only mean the report is out of date, so
+    // nothing is concluded from it until a fresh copy has arrived.
+    final unconfirmed =
+        status == 'CLOSED' &&
+        (report?['supervisorSignature'] ?? '').toString().isEmpty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Supervisor View')),
@@ -398,11 +455,26 @@ class SupervisorTicketDetailView extends StatelessWidget {
               if (reportLoading) ...[
                 const SizedBox(height: AppSpacing.s4),
                 const Center(child: CircularProgressIndicator()),
-              ] else if (report != null) ...[
-                const SizedBox(height: AppSpacing.s4),
-                _buildReportCard(context, report),
-                const SizedBox(height: AppSpacing.s4),
-                ..._buildSignOff(context, report),
+              ] else ...[
+                if (report != null) ...[
+                  const SizedBox(height: AppSpacing.s4),
+                  _buildReportCard(context, report),
+                ],
+                if (reportError != null && (report == null || unconfirmed)) ...[
+                  const SizedBox(height: AppSpacing.s4),
+                  SectionCard(
+                    child: StreamError(
+                      message: 'Could not load the report. Please try again.',
+                      onRetry: onRetryReport,
+                    ),
+                  ),
+                ] else if (report != null) ...[
+                  const SizedBox(height: AppSpacing.s4),
+                  if (reportRefreshing && unconfirmed)
+                    const Center(child: CircularProgressIndicator())
+                  else
+                    ..._buildSignOff(context, report),
+                ],
               ],
             ],
           ),
