@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/ticket.dart';
+import '../../utils/active_ticket.dart';
 import '../../utils/enums.dart';
 import '../../utils/greeting.dart';
 import '../../widgets/home_header.dart';
@@ -159,20 +160,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 )
                 .length;
 
-            // Active ticket: the most recently updated ASSIGNED / IN_PROGRESS
-            // one, taken from the same list (no extra query).
-            final activeTickets = tickets
-                .where(
-                  (t) =>
-                      t.status == TicketStatus.assigned ||
-                      t.status == TicketStatus.inProgress,
-                )
-                .toList();
-            final Ticket? activeTicket = activeTickets.isEmpty
-                ? null
-                : activeTickets.reduce(
-                    (a, b) => b.updatedAt.isAfter(a.updatedAt) ? b : a,
-                  );
+            // Active ticket: the most recently updated NEW / ASSIGNED /
+            // IN_PROGRESS one, taken from the same list (no extra query).
+            final Ticket? activeTicket = chooseActiveTicket(tickets);
 
             // The technician's name is already on the loaded ticket document.
             String? activeTechnicianName;
@@ -336,7 +326,7 @@ class CustomerHomeContent extends StatelessWidget {
   final int inProgressCount;
   final int resolvedCount;
 
-  /// The ticket being worked on (ASSIGNED or IN_PROGRESS), if any.
+  /// The open ticket (NEW, ASSIGNED or IN_PROGRESS), if any.
   final Ticket? activeTicket;
   final String? activeTechnicianName;
 
@@ -551,7 +541,7 @@ class _SubmitTicketCard extends StatelessWidget {
   }
 }
 
-/// Shown when no ticket is being worked on.
+/// Shown when the customer has no open ticket.
 class _NoActiveTicketsCard extends StatelessWidget {
   const _NoActiveTicketsCard();
 
@@ -712,7 +702,7 @@ class _LastTicketCard extends StatelessWidget {
   }
 }
 
-/// The ticket currently being worked on: status, progress and technician.
+/// The open ticket: status, progress and technician.
 /// The whole card opens the ticket details, like "View Details" does.
 class _ActiveTicketCard extends StatelessWidget {
   final Ticket ticket;
@@ -731,7 +721,9 @@ class _ActiveTicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = _statusValue(ticket.status);
-    final name = technicianName;
+    // A NEW ticket has nobody yet, whatever name the document may still hold.
+    final isWaiting = ticket.status == TicketStatus.newTicket;
+    final name = isWaiting ? 'Waiting for a technician' : technicianName;
     final hasTechnician = name != null && name.isNotEmpty;
 
     final track = TextButton.icon(
@@ -812,7 +804,9 @@ class _ActiveTicketCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.bodyStrong.copyWith(
-                            color: AppColors.ink,
+                            color: isWaiting
+                                ? AppColors.inkMuted
+                                : AppColors.ink,
                           ),
                         ),
                       ),

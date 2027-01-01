@@ -118,7 +118,10 @@ class TicketDetailsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildStatusCard(context, status),
+                  TicketStatusCard(
+                    status: status,
+                    onCancel: () => _confirmAndCancel(context),
+                  ),
                   const SizedBox(height: AppSpacing.s4),
                   _buildInfoCard(
                     ticketId: ticketId,
@@ -153,53 +156,6 @@ class TicketDetailsScreen extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildStatusCard(BuildContext context, String currentStatus) {
-    final canCancel = currentStatus == 'NEW' || currentStatus == 'ASSIGNED';
-
-    return SectionCard(
-      title: 'Ticket Status',
-      trailing: StatusBadge(status: currentStatus),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          VerticalStatusTimeline(status: currentStatus),
-          if (currentStatus == 'CLOSED') ...[
-            const SizedBox(height: AppSpacing.s3),
-            Text(
-              'This ticket has been closed.',
-              style: AppText.caption.copyWith(color: AppColors.inkMuted),
-            ),
-          ],
-          if (currentStatus == CancelledStatus.value)
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.s3),
-              decoration: BoxDecoration(
-                color: AppColors.cancelledBg,
-                borderRadius: AppRadius.brMd,
-              ),
-              child: Text(
-                'This ticket was cancelled.',
-                style: AppText.bodyStrong.copyWith(
-                  color: AppColors.cancelledFg,
-                ),
-              ),
-            ),
-          if (canCancel) ...[
-            const SizedBox(height: AppSpacing.s4),
-            const Divider(height: 1, color: AppColors.border),
-            const SizedBox(height: AppSpacing.s4),
-            OutlinedButton.icon(
-              onPressed: () => _confirmAndCancel(context),
-              style: AppButtonStyles.destructive,
-              icon: const Icon(Icons.cancel_outlined),
-              label: const Text('Cancel Ticket'),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -409,6 +365,75 @@ class TicketDetailsScreen extends StatelessWidget {
   }
 }
 
+/// The status badge, the progress steps and, while the ticket can still be
+/// cancelled, the Cancel Ticket button.
+class TicketStatusCard extends StatelessWidget {
+  /// The stored status, for example `NEW`.
+  final String status;
+  final VoidCallback onCancel;
+
+  const TicketStatusCard({
+    super.key,
+    required this.status,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final canCancel = status == 'NEW' || status == 'ASSIGNED';
+
+    return SectionCard(
+      title: 'Ticket Status',
+      trailing: StatusBadge(status: status),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          VerticalStatusTimeline(status: status),
+          if (status == 'NEW') ...[
+            const SizedBox(height: AppSpacing.s3),
+            Text(
+              'Waiting for a technician',
+              style: AppText.caption.copyWith(color: AppColors.inkMuted),
+            ),
+          ],
+          if (status == 'CLOSED') ...[
+            const SizedBox(height: AppSpacing.s3),
+            Text(
+              'This ticket has been closed.',
+              style: AppText.caption.copyWith(color: AppColors.inkMuted),
+            ),
+          ],
+          if (status == CancelledStatus.value)
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.s3),
+              decoration: BoxDecoration(
+                color: AppColors.cancelledBg,
+                borderRadius: AppRadius.brMd,
+              ),
+              child: Text(
+                'This ticket was cancelled.',
+                style: AppText.bodyStrong.copyWith(
+                  color: AppColors.cancelledFg,
+                ),
+              ),
+            ),
+          if (canCancel) ...[
+            const SizedBox(height: AppSpacing.s4),
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: AppSpacing.s4),
+            OutlinedButton.icon(
+              onPressed: onCancel,
+              style: AppButtonStyles.destructive,
+              icon: const Icon(Icons.cancel_outlined),
+              label: const Text('Cancel Ticket'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class TechnicianInfoCard extends StatelessWidget {
   final String technicianId;
 
@@ -435,66 +460,61 @@ class TechnicianInfoCard extends StatelessWidget {
           }
         }
 
-        return SectionCard(
-          title: 'Technician Info',
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryTint,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.person, color: AppColors.primary),
-              ),
-              const SizedBox(width: AppSpacing.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: AppText.heading.copyWith(color: AppColors.ink),
-                    ),
-                    if (specialization.isNotEmpty)
-                      Text(
-                        specialization,
-                        style: AppText.caption.copyWith(
-                          color: AppColors.inkMuted,
-                        ),
-                      ),
-                    Text(
-                      'Assigned Technician',
-                      style: AppText.caption.copyWith(
-                        color: AppColors.inkMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s3,
-                  vertical: AppSpacing.s1,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: AppRadius.brPill,
-                ),
-                child: Text(
-                  'Assigned',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
+        return TechnicianInfoView(name: name, specialization: specialization);
       },
+    );
+  }
+}
+
+/// What [TechnicianInfoCard] draws once it has the technician's details.
+class TechnicianInfoView extends StatelessWidget {
+  final String name;
+  final String specialization;
+
+  const TechnicianInfoView({
+    super.key,
+    required this.name,
+    this.specialization = '',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      title: 'Technician Info',
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryTint,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.person, color: AppColors.primary),
+          ),
+          const SizedBox(width: AppSpacing.s3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: AppText.heading.copyWith(color: AppColors.ink),
+                ),
+                if (specialization.isNotEmpty)
+                  Text(
+                    specialization,
+                    style: AppText.caption.copyWith(color: AppColors.inkMuted),
+                  ),
+                Text(
+                  'Assigned Technician',
+                  style: AppText.caption.copyWith(color: AppColors.inkMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
