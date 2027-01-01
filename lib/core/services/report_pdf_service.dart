@@ -115,7 +115,7 @@ class ReportPdfService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'TM Assist - Service Report $reportNo',
+                'TMAssist - Service Report $reportNo',
                 style: const pw.TextStyle(
                   fontSize: 8,
                   color: PdfColors.grey600,
@@ -141,7 +141,7 @@ class ReportPdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'TM ASSIST',
+                    'TMAssist',
                     style: pw.TextStyle(
                       fontSize: 22,
                       fontWeight: pw.FontWeight.bold,

@@ -183,7 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Blue header: logo mark, app name, tagline. It grows to
+                    // Blue header: logo mark and app name. It grows to
                     // push the card towards the middle of the screen.
                     Expanded(
                       flex: 5,
@@ -217,18 +217,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: AppSpacing.s4),
                               Text(
-                                "TM Assist",
+                                "TMAssist",
                                 textAlign: TextAlign.center,
                                 style: AppText.display.copyWith(
                                   color: AppColors.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.s1),
-                              Text(
-                                "AI - Assisted Ticketing System",
-                                textAlign: TextAlign.center,
-                                style: AppText.body.copyWith(
-                                  color: AppColors.primaryTint,
                                 ),
                               ),
                             ],
